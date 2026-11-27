@@ -16,11 +16,42 @@ $movs = $pdo->query('SELECT m.*, i.etiqueta, i.nombre item, u.nombre usuario FRO
     ORDER BY m.id DESC LIMIT 12')->fetchAll();
 $colabs = (int)$pdo->query('SELECT COUNT(*) FROM colaboradores WHERE activo = 1')->fetchColumn();
 
+// botones grandes de "¿Qué quieres hacer?": solo los que la persona puede usar
+$admin = es_admin();
+$atajos = [];
+if ($admin && puede('actas')) {
+    $atajos[] = ['acta_nueva.php?tipo=entrega', '📦', 'Entregar un equipo', 'Darle un equipo a alguien y que firme', 0];
+    $atajos[] = ['acta_nueva.php?tipo=devolucion', '↩️', 'Recibir un equipo', 'Alguien devuelve un equipo', 0];
+    $atajos[] = ['firma.php', '✍️', 'Firmar lo pendiente', 'Actas que esperan la firma de alguien', count($pendientes)];
+}
+if ($admin && puede('items')) $atajos[] = ['item.php', '➕', 'Agregar un equipo nuevo', 'Llegó algo nuevo: regístralo', 0];
+if (puede('tareas')) { require_once __DIR__ . '/inc/tareas.php'; $atajos[] = ['tareas.php', '✅', 'Mis tareas', 'Lo que tengo pendiente hoy', tareas_urgentes((int)usuario()['id'])]; }
+if (puede('mant')) $atajos[] = ['mantenimientos.php', '🔧', 'Mantenimiento', 'Equipos por revisar o dañados', mant_vencidos_total()];
+if (puede('solicitudes')) { $ns = 0; try { $ns = (int)$pdo->query("SELECT COUNT(*) FROM solicitudes WHERE estado IN ('por_aprobar','aprobada','pendiente','en_compra')")->fetchColumn(); } catch (Throwable $e) { } $atajos[] = ['solicitudes.php', '📋', 'Pedir algo a administración', 'Repuestos, cables, tóner…', $ns]; }
+if (puede('red')) $atajos[] = ['red.php', '🌐', 'Ver una IP o extensión', 'Qué IP o extensión tiene alguien', 0];
+if (puede('impresoras')) $atajos[] = ['impresoras.php', '🖨️', 'Impresoras', 'Cambiar tóner o mandar a reparar', 0];
+if (puede('copias')) $atajos[] = ['copias.php', '💾', 'Copia de seguridad', 'Ver o reportar la copia del día', 0];
+
 $titulo = 'Vista general';
 $menu = 'inicio';
 require __DIR__ . '/inc/header.php';
 ?>
-<div class="cabecera"><div><h1>Vista general</h1><small><?= $total ?> items registrados</small></div></div>
+<div class="cabecera"><div><h1>¡Hola, <?= e(explode(' ', usuario()['nombre'])[0]) ?>!</h1><small>¿Qué quieres hacer?</small></div></div>
+
+<?php if (puede('items')): ?>
+<form class="buscar-grande" action="items.php">
+  <span>🔍</span><input name="q" placeholder="Busca un equipo o una persona: nombre, etiqueta, serial…" autocomplete="off">
+  <button class="btn btn-primario">Buscar</button>
+</form>
+<?php endif; ?>
+
+<div class="atajos">
+  <?php foreach ($atajos as [$href, $ico, $txt, $sub, $n]): ?>
+    <a class="atajo" href="<?= $href ?>"><span class="atajo-ico"><?= $ico ?></span><b><?= e($txt) ?></b><small><?= e($sub) ?></small><?php if ($n): ?><span class="badge"><?= (int)$n ?></span><?php endif; ?></a>
+  <?php endforeach; ?>
+</div>
+
+<h2 class="resumen-titulo">Resumen <small class="tenue"><?= $total ?> items registrados</small></h2>
 
 <div class="kpis">
   <a class="kpi" href="items.php"><small>Total activos</small><b><?= $total - ($por_estado['baja'] ?? 0) - ($por_estado['cedido'] ?? 0) ?></b></a>

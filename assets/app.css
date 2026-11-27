@@ -623,3 +623,17 @@ body:has(.modal-fondo) { overflow: hidden; }
 .tabla-avisos tr.av-fijos td:first-child { text-align: left; }
 .modal-agarre { cursor: move; user-select: none; }
 .modal-caja { animation-fill-mode: none; }
+
+/* inicio: "¿Qué quieres hacer?" con botones grandes */
+.buscar-grande { display: flex; gap: 10px; align-items: center; background: var(--tarjeta); border: 2px solid var(--cat-linea); border-radius: 10px; padding: 10px 12px; margin: 4px 0 18px; }
+.buscar-grande span { font-size: 22px; }
+.buscar-grande input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 17px; padding: 8px 4px; outline: none; color: inherit; }
+.atajos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 26px; }
+.atajo { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 18px 18px 16px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; color: inherit; text-decoration: none; transition: transform .12s, border-color .12s, box-shadow .12s; }
+.atajo:hover, .atajo:focus-visible { transform: translateY(-2px); border-color: var(--cat); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.atajo-ico { font-size: 30px; line-height: 1; margin-bottom: 6px; }
+.atajo b { font-size: 16px; }
+.atajo small { color: var(--tenue); font-size: 13px; }
+.atajo .badge { position: absolute; top: 12px; right: 12px; }
+.resumen-titulo { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; margin: 6px 0 12px; }
+@media (max-width: 600px) { .buscar-grande input { font-size: 15px; } .buscar-grande span { display: none; } .atajos { grid-template-columns: 1fr 1fr; gap: 10px; } .atajo { padding: 14px; } .atajo small { display: none; } }
