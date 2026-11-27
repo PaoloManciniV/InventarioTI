@@ -1,29 +1,30 @@
 <?php
 // encabezado y menu lateral
 // antes de incluir definir $titulo y $menu
+require_once __DIR__ . '/iconos.php';
 $u = usuario();
 $pend = (int)db()->query("SELECT COUNT(*) FROM actas WHERE estado = 'pendiente'")->fetchColumn();
 if (es_admin()) cifrar_pendientes();
 $menu = $menu ?? '';
 // menu: nombres sencillos y agrupados; lo que se usa poco va en "Más"
 $enlaces = [
-    'inicio' => ['index.php', 'Inicio', '🏠'],
-    'tareas' => ['tareas.php', 'Mis tareas', '✅'],
-    'firma' => ['firma.php', 'Firmar', '✍️'],
-    'solicitudes' => ['solicitudes.php', 'Solicitudes', '📋'],
-    'items' => ['items.php', 'Equipos', '📦'],
-    'colaboradores' => ['colaboradores.php', 'Personas', '👤'],
-    'actas' => ['actas.php', 'Entregas (actas)', '📝'],
-    'mant' => ['mantenimientos.php', 'Mantenimientos', '🔧'],
-    'impresoras' => ['impresoras.php', 'Impresoras', '🖨️'],
-    'red' => ['red.php', 'IPs y extensiones', '🌐'],
-    'wifi' => ['wifi.php', 'Redes WiFi', '📶'],
-    'copias' => ['copias.php', 'Copia de seguridad', '💾'],
-    'web' => ['pagina_web.php', 'Página web', '🛒'],
-    'informe' => ['informe.php', 'Informe anual', '📊'],
-    'herramientas' => ['herramientas.php', 'Herramientas', '🧰'],
-    'importar' => ['importar.php', 'Importar Excel', '📥'],
-    'config' => ['config_panel.php', 'Configuración', '⚙️'],
+    'inicio' => ['index.php', 'Inicio', 'inicio'],
+    'tareas' => ['tareas.php', 'Mis tareas', 'tareas'],
+    'firma' => ['firma.php', 'Firmar', 'firma'],
+    'solicitudes' => ['solicitudes.php', 'Solicitudes', 'solicitudes'],
+    'items' => ['items.php', 'Equipos', 'items'],
+    'colaboradores' => ['colaboradores.php', 'Personas', 'colaboradores'],
+    'actas' => ['actas.php', 'Entregas (actas)', 'actas'],
+    'mant' => ['mantenimientos.php', 'Mantenimientos', 'mant'],
+    'impresoras' => ['impresoras.php', 'Impresoras', 'impresoras'],
+    'red' => ['red.php', 'IPs y extensiones', 'red'],
+    'wifi' => ['wifi.php', 'Redes WiFi', 'wifi'],
+    'copias' => ['copias.php', 'Copia de seguridad', 'copias'],
+    'web' => ['pagina_web.php', 'Página web', 'web'],
+    'informe' => ['informe.php', 'Informe anual', 'informe'],
+    'herramientas' => ['herramientas.php', 'Herramientas', 'herramientas'],
+    'importar' => ['importar.php', 'Importar Excel', 'importar'],
+    'config' => ['config_panel.php', 'Configuración', 'config'],
 ];
 $grupos_menu = [
     'día a día' => ['inicio', 'tareas', 'firma', 'solicitudes'],
@@ -32,7 +33,7 @@ $grupos_menu = [
     'más' => ['copias', 'web', 'informe', 'herramientas', 'importar', 'config'],
 ];
 // el menu solo muestra los modulos que el usuario tiene permitidos
-if (!puede('herramientas') && puede('contactos')) $enlaces['herramientas'] = ['herramientas.php?ver=contactos', 'Contactos de soporte', '☎️'];
+if (!puede('herramientas') && puede('contactos')) $enlaces['herramientas'] = ['herramientas.php?ver=contactos', 'Contactos de soporte', 'contactos'];
 foreach (array_keys($enlaces) as $k) {
     $mod = $k === 'firma' ? 'actas' : $k;
     if ($k === 'herramientas' && (puede('herramientas') || puede('contactos'))) continue;
@@ -63,7 +64,7 @@ $puede_entregar = es_admin() && puede('actas');
         $mas = $g === 'más'; ?>
         <?php if ($mas): ?><details class="nav-mas"<?= in_array($menu, $ks, true) ? ' open' : '' ?>><summary class="nav-titulo">más opciones</summary><?php else: ?><div class="nav-titulo"><?= $g ?></div><?php endif; ?>
         <?php foreach ($ks as $k): [$href, $txt, $ico] = $enlaces[$k]; ?>
-        <a href="<?= $href ?>" class="<?= $menu === $k ? 'activo' : '' ?>"><span class="ico"><?= $ico ?></span><?= $txt ?>
+        <a href="<?= $href ?>" class="<?= $menu === $k ? 'activo' : '' ?>"><span class="ico"><?= icono($ico) ?></span><?= $txt ?>
           <?php if (($k === 'actas' || $k === 'firma') && $pend): ?><span class="badge"><?= $pend ?></span><?php endif; ?>
           <?php if ($k === 'mant' && ($venc = mant_vencidos_total())): ?><span class="badge"><?= $venc ?></span><?php endif; ?>
           <?php if ($k === 'solicitudes') { try { if ($ns = (int)db()->query("SELECT COUNT(*) FROM solicitudes WHERE estado IN ('por_aprobar','aprobada','pendiente','en_compra')")->fetchColumn()) echo '<span class="badge" title="Abiertas (sin recibir)">' . $ns . '</span>'; } catch (Throwable $e) { } } ?>
@@ -93,22 +94,19 @@ $puede_entregar = es_admin() && puede('actas');
     <main class="contenido">
     <?php // ayuda corta de cada pagina (se puede cerrar y no vuelve a salir en ese navegador)
     $ayudas = [
-        'items' => 'Aquí están <b>todos los equipos</b>. Escribe arriba para buscar y haz clic en uno para ver su hoja de vida. Para agregar uno, botón <b>+ Nuevo item</b>.',
-        'colaboradores' => 'Las <b>personas</b> de la empresa y qué equipos tiene cada una. Haz clic en una persona para ver sus equipos y actas.',
-        'actas' => 'Cada vez que se <b>entrega, presta o recibe</b> un equipo queda un acta firmada. Para hacer una nueva usa <b>+ Entrega</b> o <b>Devolución</b>.',
-        'firma' => 'Actas que <b>esperan firma</b>. Abre una y pásale el celular a la persona para que firme con el dedo.',
-        'mant' => 'Equipos a los que les toca <b>revisión</b>. En rojo los vencidos. Cuando termines uno, regístralo para que quede en su hoja de vida.',
-        'red' => '<b>¿Buscas una IP?</b> Escríbela en el cuadro de abajo (por ejemplo 107) y dale Buscar. Verde = libre, rojo = repetida. Arriba cambias entre IPs, extensiones e IPs libres.',
-        'wifi' => 'Las <b>redes WiFi</b> de la empresa, con su clave y desde dónde se emiten.',
-        'impresoras' => 'Las <b>impresoras</b> por piso. Aquí se registra cada cambio de tóner y cada reparación.',
-        'tareas' => 'Tus <b>pendientes</b>. Marca la casilla cuando termines; si no alcanzas, ábrela y transfiérela a un compañero.',
-        'solicitudes' => 'Para <b>pedir algo a administración</b>: radica la solicitud, espera la aprobación, imprímela y entrégala.',
-        'copias' => 'Después de hacer la copia al disco, dale doble clic a <b>REPORTAR_COPIA.bat</b> en el disco y aparece aquí.',
-        'web' => 'Cada vez que el actualizador <b>sube el inventario a la página web</b> queda aquí, con la hora y quién lo hizo.',
-        'informe' => 'Conteo de equipos por tipo para contabilidad. Se puede descargar en Excel.',
-        'herramientas' => 'Programas, enlaces y generadores (firmas de correo, stickers). También los contactos de soporte.',
+        'items' => 'Escribe arriba para buscar. Clic en un equipo para ver su hoja de vida. Para registrar uno: + Nuevo item.',
+        'colaboradores' => 'Clic en una persona para ver sus equipos y sus actas.',
+        'actas' => 'Toda entrega, préstamo o devolución queda en un acta firmada. Nueva: + Entrega o Devolución.',
+        'firma' => 'Abre el acta y pásale el celular a la persona para que firme con el dedo.',
+        'mant' => 'En rojo, los vencidos. Al terminar uno, regístralo para que quede en la hoja de vida.',
+        'red' => 'Escribe la IP (ej. 107) y dale Buscar. Verde: libre · Rojo: repetida.',
+        'impresoras' => 'Aquí se registra cada cambio de tóner y cada reparación.',
+        'tareas' => 'Marca la casilla al terminar. Si no alcanzas, ábrela y transfiérela.',
+        'solicitudes' => 'Radicar → aprobación → imprimir → entregar a administración.',
+        'copias' => 'Después de copiar al disco: doble clic en REPORTAR_COPIA.bat.',
     ];
-    if (isset($ayudas[$menu])): ?><div class="ayuda" data-ayuda="<?= e($menu) ?>"><span>💡</span><div><?= $ayudas[$menu] ?></div><button type="button" title="Ya entendí, no mostrar más" onclick="try{localStorage.setItem('ayuda_'+this.parentNode.dataset.ayuda,'1')}catch(e){}this.parentNode.remove()">Entendido</button></div>
+    // solo en la pagina principal del modulo (no en la ficha ni al editar)
+    if (isset($ayudas[$menu]) && isset($enlaces[$menu]) && basename($_SERVER['SCRIPT_NAME']) === strtok($enlaces[$menu][0], '?') && empty($_GET['ver']) && empty($_GET['ed'])): ?><div class="ayuda" data-ayuda="<?= e($menu) ?>"><?= icono('info', 16) ?><span><?= e($ayudas[$menu]) ?></span><button type="button" aria-label="Ocultar esta ayuda" title="Ocultar" onclick="try{localStorage.setItem('ayuda_'+this.parentNode.dataset.ayuda,'1')}catch(e){}this.parentNode.remove()">×</button></div>
     <script>try{if(localStorage.getItem('ayuda_<?= e($menu) ?>'))document.querySelector('[data-ayuda]').remove()}catch(e){}</script><?php endif; ?>
     <?php if ($f = flash()): ?><div class="aviso aviso-<?= e($f[1]) ?>" data-flash><?= e($f[0]) ?></div><?php endif; ?>
     <?php // en la vista general: aviso si la copia de seguridad esta atrasada

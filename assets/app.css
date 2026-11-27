@@ -623,25 +623,28 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 .modal-agarre { cursor: move; user-select: none; }
 .modal-caja { animation-fill-mode: none; }
 
-/* inicio: "¿Qué quieres hacer?" con botones grandes */
-.buscar-grande { display: flex; gap: 10px; align-items: center; background: var(--tarjeta); border: 2px solid var(--cat-linea); border-radius: 10px; padding: 10px 12px; margin: 4px 0 18px; }
-.buscar-grande span { font-size: 22px; }
-.buscar-grande input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 17px; padding: 8px 4px; outline: none; color: inherit; }
-.atajos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 26px; }
-.atajo { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 18px 18px 16px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; color: inherit; text-decoration: none; transition: transform .12s, border-color .12s, box-shadow .12s; }
-.atajo:hover, .atajo:focus-visible { transform: translateY(-2px); border-color: var(--cat); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
-.atajo-ico { font-size: 30px; line-height: 1; margin-bottom: 6px; }
-.atajo b { font-size: 16px; }
-.atajo small { color: var(--tenue); font-size: 13px; }
-.atajo .badge { position: absolute; top: 12px; right: 12px; }
-.resumen-titulo { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; margin: 6px 0 12px; }
-@media (max-width: 600px) { .buscar-grande input { font-size: 15px; } .buscar-grande span { display: none; } .atajos { grid-template-columns: 1fr 1fr; gap: 10px; } .atajo { padding: 14px; } .atajo small { display: none; } }
+/* inicio: buscador grande y accesos rapidos */
+.buscar-grande { display: flex; gap: 10px; align-items: center; background: var(--tarjeta); border: 1px solid var(--borde); border-left: 3px solid var(--cat); border-radius: 6px; padding: 8px 8px 8px 14px; margin: 4px 0 16px; }
+.buscar-grande .icono { color: var(--tenue); flex: none; }
+.buscar-grande input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; padding: 8px 4px; outline: none; color: inherit; }
+.atajos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 24px; }
+.atajo { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 6px; color: inherit; text-decoration: none; }
+.atajo:hover, .atajo:focus-visible { border-color: var(--cat); }
+.atajo-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--cat-suave); color: var(--cat); }
+:root[data-tema="claro"] .atajo-ico { color: #8a6d00; }
+.atajo-txt { display: flex; flex-direction: column; min-width: 0; }
+.atajo b { font-size: 14.5px; }
+.atajo small { color: var(--tenue); font-size: 12.5px; font-family: var(--mono); }
+.atajo .badge { margin-left: auto; }
+.resumen-titulo { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--tenue); margin: 4px 0 10px; }
+@media (max-width: 600px) { .atajos { grid-template-columns: 1fr; } .buscar-grande input { font-size: 15px; } }
 
 /* menu agrupado: titulos de grupo visibles y "más opciones" plegable */
 .lateral nav .nav-titulo { color: var(--cat); opacity: .75; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; padding: 16px 10px 6px; margin-top: 4px; border-top: 1px solid rgba(255,255,255,.06); }
 .lateral nav > .nav-titulo:first-child { border-top: 0; margin-top: 0; padding-top: 8px; }
 .lateral nav .nav-titulo::before { content: ""; }
-.lateral nav .ico { width: 20px; text-align: center; font-size: 15px; }
+.lateral nav .ico { width: 20px; display: inline-grid; place-items: center; opacity: .85; }
+.lateral nav a.activo .ico { opacity: 1; }
 .nav-mas summary { cursor: pointer; list-style: none; }
 .nav-mas summary::-webkit-details-marker { display: none; }
 .nav-mas summary::after { content: " ▸"; }
@@ -653,7 +656,8 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 .rejilla + .paso { margin-top: 22px; }
 .paso span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--cat); color: #000; font-size: 14px; font-weight: 700; }
 .mas-opciones { margin-top: 14px; border: 1px solid var(--borde); border-radius: 8px; padding: 0 14px; }
-.mas-opciones > summary { cursor: pointer; padding: 12px 0; font-weight: 600; list-style: none; }
+.mas-opciones > summary { cursor: pointer; padding: 12px 0; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
+.mas-opciones > summary .icono { color: var(--tenue); }
 .mas-opciones > summary::-webkit-details-marker { display: none; }
 .mas-opciones > summary::before { content: "▸ "; color: var(--cat); }
 .mas-opciones[open] > summary::before { content: "▾ "; }
@@ -662,11 +666,11 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 [hidden] { display: none !important; }
 
 /* ayuda corta arriba de cada pagina */
-.ayuda { display: flex; gap: 12px; align-items: center; background: var(--cat-suave); border: 1px solid var(--cat-linea); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; line-height: 1.45; }
-.ayuda > span { font-size: 20px; }
-.ayuda > div { flex: 1; }
-.ayuda button { background: transparent; border: 1px solid var(--cat-linea); border-radius: 6px; padding: 5px 10px; cursor: pointer; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; }
-.ayuda button:hover { background: var(--cat); color: #000; }
+.ayuda { display: flex; gap: 10px; align-items: center; border-left: 3px solid var(--cat); background: var(--cat-suave); border-radius: 0 6px 6px 0; padding: 8px 10px 8px 12px; margin-bottom: 14px; font-size: 13.5px; color: var(--texto); }
+.ayuda .icono { flex: none; color: var(--tenue); }
+.ayuda > span { flex: 1; }
+.ayuda button { background: transparent; border: 0; color: var(--tenue); font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 4px; }
+.ayuda button:hover { background: var(--borde); color: var(--texto); }
 
 /* ventanas emergentes con <dialog> nativo */
 .modal-dialogo { width: min(720px, calc(100% - 32px)); max-width: none; margin: 8vh auto auto; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }

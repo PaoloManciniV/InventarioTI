@@ -367,7 +367,7 @@ require __DIR__ . '/inc/header.php';
 <form method="post" class="tarjeta">
   <?= csrf_campo() ?><?php if ($volver): ?><input type="hidden" name="volver" value="<?= e($volver) ?>"><?php endif; ?>
   <?php $ver_red = trim(($item['ip'] ?? '') . ($item['mac'] ?? '') . ($item['hostname'] ?? '') . ($item['extension'] ?? '') . ($_POST['ip'] ?? '')) !== '' || !empty($item['es_servidor']); ?>
-  <h3 class="paso"><span>1</span> ¿Qué es?</h3>
+  <h3 class="paso"><span>1</span> Qué es</h3>
   <div class="rejilla">
     <div class="campo"><label>Categoria</label><select name="categoria_id"><?= opciones(categorias(), $item['categoria_id'] ?? (int)($_GET['cat'] ?? 0) ?: '', 'nombre', 'Sin categoria') ?></select></div>
     <div class="campo"><label>Nombre *</label><input name="nombre" required value="<?= e($item['nombre'] ?? ($_GET['nombre'] ?? '')) ?>" placeholder="Portatil contabilidad"></div>
@@ -381,7 +381,7 @@ require __DIR__ . '/inc/header.php';
         foreach (formatos_pc() as $k => $v): ?><option value="<?= $k ?>" <?= $fmt === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></div>
     <div class="campo"><label>Condición física (opcional)</label><input name="condicion" list="condiciones" maxlength="120" value="<?= e($item['condicion'] ?? '') ?>" placeholder="Ej. Mal estado · sin disco"><datalist id="condiciones"><option value="Nuevo"><option value="Usado"><option value="Mal estado"><option value="Regular"><option value="Mal estado · sin disco"><option value="Pantalla rota"><option value="Batería dañada"></datalist></div>
   </div>
-  <h3 class="paso"><span>2</span> ¿Dónde está y quién lo tiene?</h3>
+  <h3 class="paso"><span>2</span> Dónde está y quién lo tiene</h3>
   <div class="rejilla">
     <?php $est_ahora = $item['estado'] ?? 'disponible';
     if (!$id || in_array($est_ahora, ['asignado', 'instalado', 'disponible', 'mantenimiento', 'danado', 'extraviado'], true)): ?>
@@ -404,7 +404,7 @@ require __DIR__ . '/inc/header.php';
     <div class="campo ancho"><label>Notas</label><textarea name="notas"><?= e($item['notas'] ?? '') ?></textarea></div>
   </div>
   <details class="mas-opciones"<?= $ver_red ? ' open' : '' ?>>
-    <summary>🌐 Red: IP, MAC, extensión <small>solo si el equipo se conecta a la red</small></summary>
+    <summary><?= icono('red', 16) ?> Red <small>IP, MAC, extensión · solo si el equipo se conecta a la red</small></summary>
     <div class="rejilla">
     <div class="campo"><label>IP</label><input name="ip" value="<?= e($item['ip'] ?? '') ?>" placeholder="192.168.0.10" inputmode="decimal"></div>
     <div class="campo"><label>MAC</label><input name="mac" value="<?= e($item['mac'] ?? '') ?>"></div>
@@ -418,7 +418,7 @@ require __DIR__ . '/inc/header.php';
     </div>
   </details>
   <details class="mas-opciones">
-    <summary>⚙️ Más detalles <small>etiqueta, cantidad, compra, mantenimiento, PIN, especificaciones</small></summary>
+    <summary><?= icono('config', 16) ?> Más detalles <small>etiqueta, cantidad, compra, mantenimiento, PIN, especificaciones</small></summary>
     <div class="rejilla">
     <div class="campo"><label>Etiqueta (vacio = automatica)</label><input name="etiqueta" value="<?= e($item['etiqueta'] ?? '') ?>" placeholder="PC-0001"></div>
     <div class="campo"><label>Cantidad</label><input type="number" min="1" name="cantidad" value="<?= e($item['cantidad'] ?? 1) ?>"></div>
@@ -437,7 +437,7 @@ require __DIR__ . '/inc/header.php';
     $ya = [];
     if ($id) { $st = db()->prepare('SELECT etiqueta, nombre FROM items WHERE conectado_a = ? ORDER BY etiqueta'); $st->execute([$id]); $ya = $st->fetchAll(); } ?>
   <details class="mas-opciones">
-    <summary>🔌 Accesorios <small>adaptador de red, multipuerto, cargador… (se descuentan del inventario)</small></summary>
+    <summary><?= icono('accesorios', 16) ?> Accesorios <small>adaptador de red, multipuerto, cargador… (se descuentan del inventario)</small></summary>
     <?php if ($ya): ?><p style="margin:6px 0">Ya tiene: <?= implode(', ', array_map(fn($a) => '<span class="mono">' . e($a['etiqueta']) . '</span> ' . e($a['nombre']), $ya)) ?>. Para quitar uno, hazlo desde la ficha.</p><?php endif; ?>
     <div class="rejilla" style="margin-top:6px"><?= campo_accesorio($id) ?></div>
   </details>
