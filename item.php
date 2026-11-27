@@ -366,35 +366,30 @@ require __DIR__ . '/inc/header.php';
 <?php if ($editar): ?>
 <form method="post" class="tarjeta">
   <?= csrf_campo() ?><?php if ($volver): ?><input type="hidden" name="volver" value="<?= e($volver) ?>"><?php endif; ?>
+  <?php $ver_red = trim(($item['ip'] ?? '') . ($item['mac'] ?? '') . ($item['hostname'] ?? '') . ($item['extension'] ?? '') . ($_POST['ip'] ?? '')) !== '' || !empty($item['es_servidor']); ?>
+  <h3 class="paso"><span>1</span> ¿Qué es?</h3>
   <div class="rejilla">
     <div class="campo"><label>Categoria</label><select name="categoria_id"><?= opciones(categorias(), $item['categoria_id'] ?? (int)($_GET['cat'] ?? 0) ?: '', 'nombre', 'Sin categoria') ?></select></div>
-    <div class="campo"><label>Etiqueta (vacio = automatica)</label><input name="etiqueta" value="<?= e($item['etiqueta'] ?? '') ?>" placeholder="PC-0001"></div>
     <div class="campo"><label>Nombre *</label><input name="nombre" required value="<?= e($item['nombre'] ?? ($_GET['nombre'] ?? '')) ?>" placeholder="Portatil contabilidad"></div>
     <div class="campo"><label>Marca</label><input name="marca" value="<?= e($item['marca'] ?? '') ?>"></div>
     <div class="campo"><label>Modelo</label><input name="modelo" value="<?= e($item['modelo'] ?? '') ?>"></div>
     <div class="campo"><label>Serial</label><input name="serial" value="<?= e($item['serial'] ?? '') ?>"></div>
-    <div class="campo"><label>Bodega</label><select name="sede_id"><?= opciones(sedes(), $item['sede_id'] ?? '', 'nombre', 'Sin bodega') ?></select></div>
-    <div class="campo"><label>Cantidad</label><input type="number" min="1" name="cantidad" value="<?= e($item['cantidad'] ?? 1) ?>"></div>
-    <div class="campo"><label>Fecha de compra</label><input type="date" name="fecha_compra" value="<?= e($item['fecha_compra'] ?? '') ?>"></div>
-    <div class="campo"><label>Valor</label><input name="valor" inputmode="decimal" value="<?= e($item['valor'] ?? '') ?>"></div>
-    <div class="campo"><label>Tipo de PC (si es computador)</label><select name="formato">
+    <div class="campo" data-solo-pc><label>Tipo de PC</label><select name="formato">
       <?php // un equipo de la categoria Portatil sale como Portátil aunque no se haya escogido
         $fmt = $item['formato'] ?? '';
         if ($fmt === '' && !empty($item['categoria_id'])) { $cn = db()->prepare('SELECT nombre FROM categorias WHERE id = ?'); $cn->execute([$item['categoria_id']]); if (mb_strtolower((string)$cn->fetchColumn()) === 'portatil') $fmt = 'portatil'; }
         foreach (formatos_pc() as $k => $v): ?><option value="<?= $k ?>" <?= $fmt === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></div>
+    <div class="campo"><label>Condición física (opcional)</label><input name="condicion" list="condiciones" maxlength="120" value="<?= e($item['condicion'] ?? '') ?>" placeholder="Ej. Mal estado · sin disco"><datalist id="condiciones"><option value="Nuevo"><option value="Usado"><option value="Mal estado"><option value="Regular"><option value="Mal estado · sin disco"><option value="Pantalla rota"><option value="Batería dañada"></datalist></div>
+  </div>
+  <h3 class="paso"><span>2</span> ¿Dónde está y quién lo tiene?</h3>
+  <div class="rejilla">
     <?php $est_ahora = $item['estado'] ?? 'disponible';
     if (!$id || in_array($est_ahora, ['asignado', 'instalado', 'disponible', 'mantenimiento', 'danado', 'extraviado'], true)): ?>
     <div class="campo"><label>Estado</label><select name="estado_form">
       <?php foreach (['disponible' => 'Disponible (libre, en sistemas)', 'asignado' => 'Asignado (en uso)', 'mantenimiento' => 'Mantenimiento', 'danado' => 'Dañado', 'extraviado' => 'Extraviado'] as $k => $v): ?>
         <option value="<?= $k ?>" <?= ($est_ahora === $k || ($k === 'asignado' && $est_ahora === 'instalado')) ? 'selected' : '' ?>><?= $v ?></option>
-      <?php endforeach; ?></select><small>Asignado sin responsable = asignado a su ubicación. Para prestar o entregar a una persona con firma, usa un acta</small></div>
+      <?php endforeach; ?></select><small>Asignado = alguien o un área lo está usando</small></div>
     <?php endif; ?>
-    <?php if (col_es_servidor()): ?>
-    <div class="campo"><label>Servidor</label><input type="hidden" name="es_servidor_form" value="1">
-      <div style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="es_servidor" name="es_servidor" value="1" style="width:auto;margin:0" <?= !empty($item['es_servidor']) ? 'checked' : '' ?>><span onclick="document.getElementById('es_servidor').click()" style="cursor:pointer">Hace de servidor</span></div>
-      <small>Para un PC o portátil que corre un sistema (como el SIS): sale resaltado como servidor en Red</small></div>
-    <?php endif; ?>
-    <div class="campo"><label>Ubicacion fisica</label><input name="ubicacion" value="<?= e($item['ubicacion'] ?? '') ?>" placeholder="1er piso · Recepción"></div>
     <?php if ($id && in_array($item['estado'] ?? '', ['asignado', 'instalado', 'disponible', 'mantenimiento', 'danado', 'extraviado'], true)):
       $gente_r = db()->query('SELECT id, nombre, area FROM colaboradores WHERE activo = 1 ORDER BY nombre')->fetchAll(); ?>
     <div class="campo"><label>Responsable (quién lo tiene)</label><select name="colaborador_id" data-buscar data-crear="nuevo_colaborador" data-resp="<?= (int)($item['colaborador_id'] ?? 0) ?>">
@@ -404,32 +399,61 @@ require __DIR__ . '/inc/header.php';
     <div class="campo" data-motivo-resp hidden><label>Motivo del cambio de responsable</label><input name="motivo_resp" placeholder="Ej. el equipo es de él, estaba mal"></div>
     <script>document.querySelector('[data-resp]').addEventListener('change', function () { document.querySelector('[data-motivo-resp]').hidden = this.value === this.dataset.resp; });</script>
     <?php endif; ?>
-    <div class="campo"><label>Orden en la lista (opcional)</label><input type="number" min="0" name="orden" value="<?= e($item['orden'] ?? '') ?>" placeholder="1 = primero"><small>Para impresoras y access points: de 1er piso hacia arriba</small></div>
+    <div class="campo"><label>Ubicacion fisica</label><input name="ubicacion" value="<?= e($item['ubicacion'] ?? '') ?>" placeholder="1er piso · Recepción"></div>
+    <div class="campo"><label>Bodega</label><select name="sede_id"><?= opciones(sedes(), $item['sede_id'] ?? '', 'nombre', 'Sin bodega') ?></select></div>
+    <div class="campo ancho"><label>Notas</label><textarea name="notas"><?= e($item['notas'] ?? '') ?></textarea></div>
+  </div>
+  <details class="mas-opciones"<?= $ver_red ? ' open' : '' ?>>
+    <summary>🌐 Red: IP, MAC, extensión <small>solo si el equipo se conecta a la red</small></summary>
+    <div class="rejilla">
     <div class="campo"><label>IP</label><input name="ip" value="<?= e($item['ip'] ?? '') ?>" placeholder="192.168.0.10" inputmode="decimal"></div>
     <div class="campo"><label>MAC</label><input name="mac" value="<?= e($item['mac'] ?? '') ?>"></div>
     <div class="campo"><label>Nombre en red (hostname)</label><input name="hostname" value="<?= e($item['hostname'] ?? '') ?>"></div>
     <div class="campo"><label>Extension</label><input name="extension" value="<?= e($item['extension'] ?? '') ?>" inputmode="numeric"></div>
-    <div class="campo"><label>Toner / consumible</label><input name="consumible" value="<?= e($item['consumible'] ?? '') ?>" placeholder="TK 3182"></div>
+    <?php if (col_es_servidor()): ?>
+    <div class="campo"><label>Servidor</label><input type="hidden" name="es_servidor_form" value="1">
+      <div style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="es_servidor" name="es_servidor" value="1" style="width:auto;margin:0" <?= !empty($item['es_servidor']) ? 'checked' : '' ?>><span onclick="document.getElementById('es_servidor').click()" style="cursor:pointer">Hace de servidor</span></div>
+      <small>Para un PC o portátil que corre un sistema (como el SIS): sale resaltado como servidor en Red</small></div>
+    <?php endif; ?>
+    </div>
+  </details>
+  <details class="mas-opciones">
+    <summary>⚙️ Más detalles <small>etiqueta, cantidad, compra, mantenimiento, PIN, especificaciones</small></summary>
+    <div class="rejilla">
+    <div class="campo"><label>Etiqueta (vacio = automatica)</label><input name="etiqueta" value="<?= e($item['etiqueta'] ?? '') ?>" placeholder="PC-0001"></div>
+    <div class="campo"><label>Cantidad</label><input type="number" min="1" name="cantidad" value="<?= e($item['cantidad'] ?? 1) ?>"></div>
+    <div class="campo"><label>Fecha de compra</label><input type="date" name="fecha_compra" value="<?= e($item['fecha_compra'] ?? '') ?>"></div>
+    <div class="campo"><label>Valor</label><input name="valor" inputmode="decimal" value="<?= e($item['valor'] ?? '') ?>"></div>
+    <div class="campo ancho"><label>Especificaciones (procesador, ram, disco, imei, talla...)</label><textarea name="especificaciones"><?= e($item['especificaciones'] ?? '') ?></textarea></div>
     <div class="campo"><label>Mantenimiento cada (meses)</label><input type="number" min="0" name="mant_meses" value="<?= e($item['mant_meses'] ?? '') ?>" placeholder="El de la categoria"></div>
     <div class="campo"><label>Próximo mantenimiento (fecha fija, opcional)</label><input type="date" name="proximo_mant" value="<?= e($item['proximo_mant'] ?? '') ?>"></div>
+    <div class="campo"><label>Toner / consumible</label><input name="consumible" value="<?= e($item['consumible'] ?? '') ?>" placeholder="TK 3182"></div>
+    <div class="campo"><label>Orden en la lista (opcional)</label><input type="number" min="0" name="orden" value="<?= e($item['orden'] ?? '') ?>" placeholder="1 = primero"><small>Para impresoras y access points: de 1er piso hacia arriba</small></div>
     <div class="campo"><label>PIN o clave del equipo<?= !empty($item['clave_cifrada']) ? ' (vacio = no cambia)' : '' ?></label><input type="password" name="pin" autocomplete="new-password">
       <?php if (!empty($item['clave_cifrada'])): ?><label style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" name="pin_borrar" value="1"> Quitar el PIN guardado</label><?php endif; ?></div>
-    <div class="campo ancho"><label>Especificaciones (procesador, ram, disco, imei, talla...)</label><textarea name="especificaciones"><?= e($item['especificaciones'] ?? '') ?></textarea></div>
-    <div class="campo"><label>Condición física (opcional)</label><input name="condicion" list="condiciones" maxlength="120" value="<?= e($item['condicion'] ?? '') ?>" placeholder="Ej. Mal estado · sin disco"><datalist id="condiciones"><option value="Nuevo"><option value="Usado"><option value="Mal estado"><option value="Regular"><option value="Mal estado · sin disco"><option value="Pantalla rota"><option value="Batería dañada"></datalist><small>Nuevo sale en verde, Usado en gris y cualquier falla en rojo, junto al estado</small></div>
-    <div class="campo ancho"><label>Notas</label><textarea name="notas"><?= e($item['notas'] ?? '') ?></textarea></div>
-  </div>
+    </div>
+  </details>
   <?php if (col_conectado() && (!$id || in_array($item['estado'] ?? '', ['asignado', 'instalado', 'disponible', 'mantenimiento'], true)) && empty($item['conectado_a'])):
     $ya = [];
     if ($id) { $st = db()->prepare('SELECT etiqueta, nombre FROM items WHERE conectado_a = ? ORDER BY etiqueta'); $st->execute([$id]); $ya = $st->fetchAll(); } ?>
-  <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--borde)">
-    <b>Accesorios</b> <small class="tenue">adaptador de red, multipuerto, cargador… (se descuentan del inventario)</small>
+  <details class="mas-opciones">
+    <summary>🔌 Accesorios <small>adaptador de red, multipuerto, cargador… (se descuentan del inventario)</small></summary>
     <?php if ($ya): ?><p style="margin:6px 0">Ya tiene: <?= implode(', ', array_map(fn($a) => '<span class="mono">' . e($a['etiqueta']) . '</span> ' . e($a['nombre']), $ya)) ?>. Para quitar uno, hazlo desde la ficha.</p><?php endif; ?>
     <div class="rejilla" style="margin-top:6px"><?= campo_accesorio($id) ?></div>
-  </div>
+  </details>
   <?php endif; ?>
-  <p><button class="btn btn-primario">Guardar</button>
+  <p style="margin-top:18px"><button class="btn btn-primario">Guardar</button>
     <a class="btn btn-borde" href="<?= e($volver ?: ($id ? 'item.php?id=' . $id : $lista)) ?>">Cancelar</a></p>
 </form>
+<script>
+// "Tipo de PC" solo aparece si es un computador o portatil
+(function () {
+  var cat = document.querySelector('select[name="categoria_id"]'), pc = document.querySelector('[data-solo-pc]');
+  if (!cat || !pc) return;
+  function ver() { var t = (cat.options[cat.selectedIndex] || {}).text || ''; pc.hidden = !/computador|port[aá]til/i.test(t); }
+  cat.addEventListener('change', ver); ver();
+})();
+</script>
 <?php else: ?>
 <div class="dos-col">
   <div>

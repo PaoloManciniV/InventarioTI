@@ -213,7 +213,7 @@ function buscadores() {
       if (ev.key === 'ArrowDown') { marcado = Math.min(marcado + 1, vis.length - 1); pintar(); ev.preventDefault(); }
       else if (ev.key === 'ArrowUp') { marcado = Math.max(marcado - 1, 0); pintar(); ev.preventDefault(); }
       else if (ev.key === 'Enter') { if (vis[marcado]) { escoger(vis[marcado]); } else if (!vis.length && sel.dataset.crear && inp.value.trim().length >= 3) { crear(inp.value.trim()); } ev.preventDefault(); }
-      else if (ev.key === 'Escape') { lista.style.display = 'none'; }
+      else if (ev.key === 'Escape') { if (lista.style.display !== 'none') ev.preventDefault(); lista.style.display = 'none'; }
     });
     inp.addEventListener('blur', function () {
       lista.style.display = 'none';
@@ -297,15 +297,38 @@ document.addEventListener('DOMContentLoaded', function () {
   }, true);
 })();
 
-/* ventana emergente (impresoras: toner, reparar, regreso): Esc o clic afuera la cierra */
+/* ventanas emergentes: la página las pinta abiertas dentro de .modal-fondo y aquí se pasan a un <dialog> nativo
+   (showModal): el navegador bloquea la página de atrás, mantiene el foco adentro, cierra con Esc y devuelve el foco.
+   Al cerrarse (Esc, clic afuera o la ×) se vuelve a la página de data-cerrar */
 (function () {
-  var m = document.querySelector('.modal-fondo');
-  if (!m) return;
-  var ir = function () { location.href = m.dataset.cerrar || location.pathname; };
-  m.addEventListener('mousedown', function (e) { if (e.target === m) ir(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') ir(); });
-  var f = m.querySelector('input:not([type=hidden]):not([type=date]), textarea, select');
-  if (f) f.focus();
+  var fondo = document.querySelector('.modal-fondo');
+  if (!fondo || typeof HTMLDialogElement !== 'function') return;
+  var caja = fondo.querySelector('.modal-caja');
+  if (!caja) return;
+  var d = document.createElement('dialog');
+  d.className = 'modal-dialogo';
+  d.setAttribute('closedby', 'any');
+  // el <dialog> ya es un dialogo modal: el role y aria-modal sobran
+  caja.removeAttribute('role');
+  caja.removeAttribute('aria-modal');
+  var t = caja.querySelector('h1, h2, h3');
+  if (t) { if (!t.id) t.id = 'modal-titulo'; d.setAttribute('aria-labelledby', t.id); } else d.setAttribute('aria-label', 'Ventana');
+  // el foco empieza en el primer campo, no en la ×
+  var f = caja.querySelector('input:not([type=hidden]):not([type=date]):not([type=checkbox]), textarea, select');
+  if (f) f.setAttribute('autofocus', '');
+  d.appendChild(caja);
+  fondo.parentNode.replaceChild(d, fondo);
+  var destino = fondo.dataset.cerrar || location.pathname;
+  d.addEventListener('close', function () { location.href = destino; });
+  d.showModal();
+  // navegadores sin closedby (Safari): clic afuera también cierra. Se mira la posición del puntero, no el target,
+  // y tiene que presionar y soltar afuera para que arrastrar seleccionando texto no la cierre
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    var afuera = function (e) { var r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+    var abajo = false;
+    d.addEventListener('pointerdown', function (e) { abajo = afuera(e); });
+    d.addEventListener('pointerup', function (e) { if (abajo && afuera(e)) d.close(); });
+  }
 })();
 
 /* campos con sugerencias (condición, grupo, proveedor): al entrar se ven TODAS las opciones,
@@ -452,7 +475,7 @@ document.addEventListener('click', function (e) {
 
 /* si hay una ventana emergente abierta, el aviso (ok o error) tambien sale adentro, arriba: si no, queda tapado */
 (function () {
-  var caja = document.querySelector('.modal-fondo .modal-caja'), f = document.querySelector('[data-flash]');
+  var caja = document.querySelector('.modal-dialogo .modal-caja'), f = document.querySelector('[data-flash]');
   if (!caja || !f) return;
   var c = f.cloneNode(true);
   c.removeAttribute('data-flash');
@@ -463,9 +486,10 @@ document.addEventListener('click', function (e) {
 
 /* las ventanas emergentes se pueden mover arrastrándolas desde el título */
 (function () {
-  var caja = document.querySelector('.modal-fondo .modal-caja');
+  var caja = document.querySelector('.modal-dialogo .modal-caja');
   if (!caja) return;
   var agarre = caja.querySelector('h2') || caja;
+  caja = caja.parentNode; // se mueve el <dialog> entero
   agarre.classList.add('modal-agarre');
   agarre.title = 'Arrastra para mover la ventana';
   var dx = 0, dy = 0, x0 = 0, y0 = 0, mov = false;

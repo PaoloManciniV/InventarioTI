@@ -481,7 +481,6 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 @media (hover: none) { .cond-mas { opacity: 1; } }
 
 /* ventana emergente (impresoras: toner, reparar, regreso) */
-body:has(.modal-fondo) { overflow: hidden; }
 .modal-fondo { position: fixed; inset: 0; z-index: 900; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px 16px; overflow-y: auto; animation: modal-in .15s ease-out; }
 .modal-caja { position: relative; width: 100%; max-width: 720px; margin: 0; border: 2px solid var(--cat, #f5c400); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); animation: modal-sube .18s ease-out; }
 .modal-caja h2 { padding-right: 36px; }
@@ -637,3 +636,43 @@ body:has(.modal-fondo) { overflow: hidden; }
 .atajo .badge { position: absolute; top: 12px; right: 12px; }
 .resumen-titulo { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; margin: 6px 0 12px; }
 @media (max-width: 600px) { .buscar-grande input { font-size: 15px; } .buscar-grande span { display: none; } .atajos { grid-template-columns: 1fr 1fr; gap: 10px; } .atajo { padding: 14px; } .atajo small { display: none; } }
+
+/* menu agrupado: titulos de grupo visibles y "más opciones" plegable */
+.lateral nav .nav-titulo { color: var(--cat); opacity: .75; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; padding: 16px 10px 6px; margin-top: 4px; border-top: 1px solid rgba(255,255,255,.06); }
+.lateral nav > .nav-titulo:first-child { border-top: 0; margin-top: 0; padding-top: 8px; }
+.lateral nav .nav-titulo::before { content: ""; }
+.lateral nav .ico { width: 20px; text-align: center; font-size: 15px; }
+.nav-mas summary { cursor: pointer; list-style: none; }
+.nav-mas summary::-webkit-details-marker { display: none; }
+.nav-mas summary::after { content: " ▸"; }
+.nav-mas[open] summary::after { content: " ▾"; }
+
+/* formulario por pasos: lo basico arriba, lo tecnico plegado */
+.paso { display: flex; align-items: center; gap: 10px; font-size: 16px; margin: 6px 0 12px; }
+.paso + .rejilla { margin-bottom: 8px; }
+.rejilla + .paso { margin-top: 22px; }
+.paso span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--cat); color: #000; font-size: 14px; font-weight: 700; }
+.mas-opciones { margin-top: 14px; border: 1px solid var(--borde); border-radius: 8px; padding: 0 14px; }
+.mas-opciones > summary { cursor: pointer; padding: 12px 0; font-weight: 600; list-style: none; }
+.mas-opciones > summary::-webkit-details-marker { display: none; }
+.mas-opciones > summary::before { content: "▸ "; color: var(--cat); }
+.mas-opciones[open] > summary::before { content: "▾ "; }
+.mas-opciones > summary small { color: var(--tenue); font-weight: 400; margin-left: 6px; }
+.mas-opciones[open] { padding-bottom: 14px; }
+[hidden] { display: none !important; }
+
+/* ayuda corta arriba de cada pagina */
+.ayuda { display: flex; gap: 12px; align-items: center; background: var(--cat-suave); border: 1px solid var(--cat-linea); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; line-height: 1.45; }
+.ayuda > span { font-size: 20px; }
+.ayuda > div { flex: 1; }
+.ayuda button { background: transparent; border: 1px solid var(--cat-linea); border-radius: 6px; padding: 5px 10px; cursor: pointer; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; }
+.ayuda button:hover { background: var(--cat); color: #000; }
+
+/* ventanas emergentes con <dialog> nativo */
+.modal-dialogo { width: min(720px, calc(100% - 32px)); max-width: none; margin: 8vh auto auto; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
+.modal-dialogo .modal-caja { max-width: none; }
+.modal-dialogo::backdrop { background: rgba(0, 0, 0, .55); }
+/* que la rueda o el dedo sobre la ventana o el fondo no muevan la página de atrás */
+.modal-dialogo:modal { overscroll-behavior: contain; max-height: calc(100dvh - 10vh); overflow-y: auto; }
+.modal-dialogo::backdrop { overflow: hidden; overscroll-behavior: contain; }
+@media (max-width: 600px) { .modal-dialogo { margin-top: 12px; width: calc(100% - 24px); } }

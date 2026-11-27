@@ -146,7 +146,7 @@ require __DIR__ . '/inc/header.php';
 <?php else: ?>
 <form class="filtros no-imprimir">
   <input type="hidden" name="vista" value="<?= e($vista) ?>">
-  <input type="search" name="q" placeholder="IP, nombre, persona, hostname, MAC o extension" value="<?= e($q) ?>">
+  <input type="search" name="q" placeholder="Escribe una IP (ej. 107), un equipo, una persona o una extensión" autofocus value="<?= e($q) ?>">
   <select name="cat" onchange="this.form.submit()"><?= opciones(categorias(false), $cat, 'nombre', 'Todos los tipos') ?></select>
   <button class="btn btn-borde">Buscar</button>
   <?php if ($vista === 'ips'): ?><a class="btn btn-borde" href="?vista=ips<?= $completo ? '&solo=1' : '' ?>"><?= $completo ? 'Ver solo ocupadas' : 'Ver de la .1 a la .255' ?></a><?php endif; ?>
