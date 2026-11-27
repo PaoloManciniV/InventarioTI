@@ -445,18 +445,44 @@ function iniciales($nombre) {
 }
 
 // siguiente etiqueta libre segun prefijo de la categoria
-function siguiente_etiqueta($categoria_id) {
-    $st = db()->prepare('SELECT prefijo FROM categorias WHERE id = ?');
-    $st->execute([$categoria_id]);
-    $pref = $st->fetchColumn() ?: 'ITM';
-    $st = db()->prepare("SELECT etiqueta FROM items WHERE etiqueta LIKE ? ");
-    $st->execute([$pref . '-%']);
-    $max = 0;
+// formato de etiquetas que ya usa una categoria: el prefijo con mas equipos (ej. AGR-T en las tablets: AGR-T01...AGR-T07)
+// devuelve [prefijo, numero mas alto, cuantos digitos] o null si la categoria no tiene equipos con etiqueta numerada
+function formato_etiquetas($categoria_id, $excluir_prefijo = null) {
+    $st = db()->prepare('SELECT etiqueta FROM items WHERE categoria_id <=> ? AND etiqueta IS NOT NULL');
+    $st->execute([$categoria_id ?: null]);
+    $g = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $et) {
-        $n = (int)substr($et, strlen($pref) + 1);
-        if ($n > $max) $max = $n;
+        if (!preg_match('/^(.*?)(\d+)$/', trim($et), $m) || $m[1] === '' || $m[1] === $excluir_prefijo) continue;
+        $p = $m[1];
+        $g[$p] = $g[$p] ?? ['n' => 0, 'max' => 0, 'dig' => 0];
+        $g[$p]['n']++;
+        $g[$p]['max'] = max($g[$p]['max'], (int)$m[2]);
+        $g[$p]['dig'] = max($g[$p]['dig'], strlen($m[2]));
     }
-    return $pref . '-' . str_pad($max + 1, 4, '0', STR_PAD_LEFT);
+    if (!$g) return null;
+    uasort($g, fn($a, $b) => $b['n'] <=> $a['n'] ?: $b['max'] <=> $a['max']);
+    $p = array_key_first($g);
+    return [$p, $g[$p]['max'], $g[$p]['dig']];
+}
+
+// la siguiente etiqueta sigue el consecutivo que ya tiene la categoria (AGR-T07 -> AGR-T08);
+// si la categoria no tiene ninguno, empieza con su prefijo (TAB-0001)
+function siguiente_etiqueta($categoria_id) {
+    $f = $categoria_id ? formato_etiquetas($categoria_id) : null;
+    if (!$f) {
+        $st = db()->prepare('SELECT prefijo FROM categorias WHERE id = ?');
+        $st->execute([$categoria_id]);
+        $f = [($st->fetchColumn() ?: 'ITM') . '-', 0, 4];
+    }
+    [$pref, $n, $dig] = $f;
+    // por si acaso ya existe (otra categoria con el mismo prefijo), se sigue subiendo
+    $ex = db()->prepare('SELECT 1 FROM items WHERE etiqueta = ?');
+    do {
+        $n++;
+        $et = $pref . str_pad($n, max(1, $dig), '0', STR_PAD_LEFT);
+        $ex->execute([$et]);
+    } while ($ex->fetchColumn());
+    return $et;
 }
 
 function siguiente_consecutivo($tipo, $anio) {
