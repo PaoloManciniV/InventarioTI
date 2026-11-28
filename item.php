@@ -145,6 +145,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
         $d[$k] = $v === '' ? null : $v;
     }
     $d['cantidad'] = max(1, (int)($_POST['cantidad'] ?? 1));
+    // de quien era antes (opcional): lo que llega de un gerente, de otra sede o de un equipo desarmado
+    if (isset($_POST['ultimo_dueno'])) { $v = trim(preg_replace('/\s+/', ' ', $_POST['ultimo_dueno'])); $d['ultimo_dueno'] = $v === '' ? null : mb_substr($v, 0, 150); }
     // "hace de servidor" (si ya se corrio 72_hace_de_servidor.sql)
     if (isset($_POST['es_servidor_form']) && col_es_servidor()) $d['es_servidor'] = empty($_POST['es_servidor']) ? 0 : 1;
     $etiqueta = strtoupper(trim($_POST['etiqueta'] ?? ''));
@@ -231,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
             db()->prepare('INSERT INTO items (etiqueta, ' . implode(',', $cols) . ") VALUES ($ph)")
                 ->execute(array_merge([$etiqueta], array_values($d)));
             $id = (int)db()->lastInsertId();
-            registrar_movimiento($id, 'alta', 'Item creado');
+            registrar_movimiento($id, 'alta', 'Item creado' . (!empty($d['ultimo_dueno']) ? ' · antes era de ' . $d['ultimo_dueno'] : ''));
             auditar('items', $id, null, null, 'Equipo creado');
             if (col_conectado() && ($_POST['acc_id'] ?? '') !== '') {
                 $st = db()->prepare('SELECT * FROM items WHERE id = ?');
@@ -400,6 +402,9 @@ require __DIR__ . '/inc/header.php';
     <script>document.querySelector('[data-resp]').addEventListener('change', function () { document.querySelector('[data-motivo-resp]').hidden = this.value === this.dataset.resp; });</script>
     <?php endif; ?>
     <div class="campo"><label>Ubicacion fisica</label><input name="ubicacion" value="<?= e($item['ubicacion'] ?? '') ?>" placeholder="1er piso · Recepción"></div>
+    <div class="campo"><label>¿De quién era antes? (opcional)</label><input name="ultimo_dueno" list="lista-antes" maxlength="150" value="<?= e($item['ultimo_dueno'] ?? '') ?>" placeholder="Ej. Leonardo Miranda · del equipo VERIFICAR-BODEGA">
+      <datalist id="lista-antes"><?php foreach (db()->query('SELECT nombre FROM colaboradores ORDER BY activo DESC, nombre')->fetchAll(PDO::FETCH_COLUMN) as $nc): ?><option value="<?= e($nc) ?>"><?php endforeach; ?></datalist>
+      <small>Si llegó de otra persona, de un gerente o de un equipo que se desarmó</small></div>
     <div class="campo"><label>Bodega</label><select name="sede_id"><?= opciones(sedes(), $item['sede_id'] ?? '', 'nombre', 'Sin bodega') ?></select></div>
     <div class="campo ancho"><label>Notas</label><textarea name="notas"><?= e($item['notas'] ?? '') ?></textarea></div>
   </div>
