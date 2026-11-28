@@ -221,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- vista ----------
-$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'notas' => '📌 Mis notas'];
+$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'notas' => 'Mis notas'];
 if (gestiona_usuarios()) $vistas['tipos'] = 'Lista de tareas';
 $vista = isset($vistas[$_GET['vista'] ?? '']) ? $_GET['vista'] : 'mias';
 $sql = sql_tareas();
@@ -238,12 +238,32 @@ if ($vista === 'mias') {
     $st = db()->prepare("$sql WHERE t.hecha = 1 AND t.hecha_en > NOW() - INTERVAL 30 DAY AND (t.privada = 0 OR t.creado_por = ?) ORDER BY t.hecha_en DESC");
     $st->execute([$yo]);
     $tareas = $st->fetchAll();
+} elseif ($vista === 'historial') {
+    // todas las tareas del equipo (hechas o no) por mes; las privadas solo las ve quien las creó
+    $h_mes = preg_match('/^\d{4}-\d{2}$/', $_GET['mes'] ?? '') ? $_GET['mes'] : date('Y-m');
+    $h_quien = (int)($_GET['quien'] ?? 0);
+    $h_estado = in_array($_GET['estado'] ?? '', ['pendientes', 'hechas'], true) ? $_GET['estado'] : '';
+    $h_q = trim($_GET['q'] ?? '');
+    $w = ["(t.privada = 0 OR t.creado_por = ?)", "t.creado >= ? AND t.creado < ? + INTERVAL 1 MONTH"];
+    $p = [$yo, $h_mes . '-01', $h_mes . '-01'];
+    if ($h_quien) { $w[] = '(t.creado_por = ? OR t.para_id = ? OR t.hecha_por = ?)'; array_push($p, $h_quien, $h_quien, $h_quien); }
+    if ($h_estado === 'pendientes') $w[] = 't.hecha = 0';
+    if ($h_estado === 'hechas') $w[] = 't.hecha = 1';
+    if ($h_q !== '') { $w[] = '(t.titulo LIKE ? OR t.detalle LIKE ?)'; array_push($p, "%$h_q%", "%$h_q%"); }
+    $st = db()->prepare("$sql WHERE " . implode(' AND ', $w) . " ORDER BY t.creado DESC, t.id DESC");
+    $st->execute($p);
+    $tareas = $st->fetchAll();
 }
 
 $grupos = [];
 foreach ($tareas as $t) {
     if ($vista === 'equipo') $g = $t['para_id'] === null ? 'Del grupo (sin tomar)' : $t['para'];
     elseif ($vista === 'hechas') $g = 'Hechas en los últimos 30 días';
+    elseif ($vista === 'historial') {
+        $dsem = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+        $dc = strtotime(date('Y-m-d', strtotime($t['creado'])));
+        $g = ($dc === strtotime(date('Y-m-d')) ? 'Hoy · ' : ($dc === strtotime(date('Y-m-d', strtotime('-1 day'))) ? 'Ayer · ' : '')) . $dsem[(int)date('w', $dc)] . ' ' . date('d/m/Y', $dc);
+    }
     elseif ($vista === 'mande' && $t['hecha']) $g = 'Cumplidas esta semana';
     elseif (!$t['vence']) $g = 'Sin fecha';
     elseif (tarea_vencida($t)) $g = 'Vencidas';
@@ -252,7 +272,7 @@ foreach ($tareas as $t) {
     else $g = 'Próximas';
     $grupos[$g][] = $t;
 }
-if ($vista !== 'equipo') {
+if ($vista !== 'equipo' && $vista !== 'historial') {
     $prio = ['Vencidas' => 0, 'Hoy' => 1, 'Mañana' => 2, 'Próximas' => 3, 'Sin fecha' => 4];
     uksort($grupos, fn($a, $b) => ($prio[$a] ?? 9) <=> ($prio[$b] ?? 9));
 }
@@ -379,6 +399,21 @@ require __DIR__ . '/inc/header.php';
   <?php endforeach; ?>
 
 <?php else: ?>
+  <?php if ($vista === 'historial'):
+    $meses_h = [];
+    for ($d = new DateTime(date('Y-m-01')), $i = 0; $i < 18; $i++, $d->modify('-1 month')) $meses_h[] = $d->format('Y-m');
+    $nm = ['01' => 'enero', '02' => 'febrero', '03' => 'marzo', '04' => 'abril', '05' => 'mayo', '06' => 'junio', '07' => 'julio', '08' => 'agosto', '09' => 'septiembre', '10' => 'octubre', '11' => 'noviembre', '12' => 'diciembre'];
+    $hechas_n = count(array_filter($tareas, fn($x) => $x['hecha'])); ?>
+  <form method="get" class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    <input type="hidden" name="vista" value="historial">
+    <select name="mes" onchange="this.form.submit()"><?php foreach ($meses_h as $m): ?><option value="<?= $m ?>" <?= $m === $h_mes ? 'selected' : '' ?>><?= ucfirst($nm[substr($m, 5, 2)]) . ' ' . substr($m, 0, 4) ?></option><?php endforeach; ?></select>
+    <select name="quien" onchange="this.form.submit()"><option value="0">Todos</option><?php foreach ($miembros as $mid => $mm): ?><option value="<?= (int)$mid ?>" <?= $h_quien === (int)$mid ? 'selected' : '' ?>><?= e($mm['nombre']) ?></option><?php endforeach; ?></select>
+    <select name="estado" onchange="this.form.submit()"><option value="">Hechas y pendientes</option><option value="pendientes" <?= $h_estado === 'pendientes' ? 'selected' : '' ?>>Solo pendientes</option><option value="hechas" <?= $h_estado === 'hechas' ? 'selected' : '' ?>>Solo hechas</option></select>
+    <input name="q" value="<?= e($h_q) ?>" placeholder="Buscar en la tarea o la observación" style="flex:1;min-width:200px">
+    <button class="btn btn-borde">Buscar</button>
+  </form>
+  <p class="tenue" style="margin:0 0 10px;font-size:13px"><?= count($tareas) ?> tarea<?= count($tareas) === 1 ? '' : 's' ?> creadas en <?= $nm[substr($h_mes, 5, 2)] ?> · <?= $hechas_n ?> hecha<?= $hechas_n === 1 ? '' : 's' ?> · <?= count($tareas) - $hechas_n ?> pendiente<?= count($tareas) - $hechas_n === 1 ? '' : 's' ?></p>
+  <?php endif; ?>
   <?php if (!$tareas): ?><div class="tarjeta vacio" style="text-align:center;padding:30px"><?= $vista === 'mias' ? 'No tienes nada pendiente. 🎉' : 'No hay tareas aquí.' ?></div><?php endif; ?>
   <?php foreach ($grupos as $g => $lista): ?>
   <div class="tareas-grupo">
