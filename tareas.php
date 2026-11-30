@@ -3,6 +3,7 @@
 // transferencias entre compañeros y un bloc de notas personal que solo ve su dueño
 require __DIR__ . '/config.php';
 require_once __DIR__ . '/inc/tareas.php';
+require_once __DIR__ . '/inc/entregas_equipo.php';
 requiere_modulo('tareas');
 
 $yo = (int)usuario()['id'];
@@ -62,6 +63,64 @@ function leer_tipo_y_relacion() {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_csrf();
     $acc = $_POST['accion'] ?? '';
+
+    // entregas de equipo (checklist por departamento)
+    if (str_starts_with($acc, 'ent_') && ent_instalado()) {
+        $eid = (int)($_POST['ent'] ?? 0);
+        $e = $eid ? ent_get($eid) : null;
+        $a_ent = function ($id, $msg = null, $tipo = 'ok') { $_POST['vista'] = 'entregas'; volver($msg, $tipo, $id ? '&ent=' . (int)$id : ''); };
+        if ($acc === 'ent_crear') {
+            $para = (int)($_POST['para'] ?? 0);
+            if ($para && !isset($miembros[$para])) $para = 0;
+            [$ok, $r] = ent_crear((int)($_POST['plantilla'] ?? 0), (int)($_POST['colaborador_id'] ?? 0), (int)($_POST['item_id'] ?? 0), $_POST['motivo'] ?? 'nuevo', $para, trim($_POST['nota'] ?? ''), $yo);
+            if (!$ok) $a_ent(0, $r, 'error');
+            if ($para && $para !== $yo) correo_entrega($r, 'nueva', [$para], usuario()['nombre']);
+            $a_ent($r, 'Checklist abierto. Ve marcando cada paso a medida que lo termines.');
+        }
+        if (!$e) $a_ent(0, 'Esa entrega no existe', 'error');
+        if ($acc === 'ent_marcar') {
+            $hecho = !empty($_POST['hecho']) ? 1 : 0;
+            db()->prepare('UPDATE entregas_equipo_items SET hecho = ?, hecho_por = ?, hecho_en = ? WHERE id = ? AND entrega_id = ?')
+                ->execute([$hecho, $hecho ? $yo : null, $hecho ? date('Y-m-d H:i:s') : null, (int)($_POST['paso'] ?? 0), $eid]);
+            if (isset($_POST['nota_paso'])) db()->prepare('UPDATE entregas_equipo_items SET nota = ? WHERE id = ? AND entrega_id = ?')->execute([mb_substr(trim($_POST['nota_paso']), 0, 255) ?: null, (int)$_POST['paso'], $eid]);
+            $e2 = ent_get($eid);
+            // al marcar el ultimo paso se cierra sola y le avisa a quien la abrio
+            if ($e2['total'] && (int)$e2['hechos'] === (int)$e2['total'] && !$e2['cerrada_en']) {
+                db()->prepare('UPDATE entregas_equipo SET cerrada_en = NOW(), cerrada_por = ? WHERE id = ?')->execute([$yo, $eid]);
+                if ((int)$e2['creado_por'] !== $yo) correo_entrega($eid, 'cerrada', [$e2['creado_por']], usuario()['nombre']);
+                $a_ent($eid, 'Listo: se completaron todos los pasos y la entrega quedó cerrada.');
+            }
+            if (!$hecho && $e2['cerrada_en']) db()->prepare('UPDATE entregas_equipo SET cerrada_en = NULL, cerrada_por = NULL WHERE id = ?')->execute([$eid]);
+            $a_ent($eid);
+        }
+        if ($acc === 'ent_paso') {
+            $t = trim(preg_replace('/\s+/', ' ', $_POST['texto'] ?? ''));
+            if ($t !== '') db()->prepare('INSERT INTO entregas_equipo_items (entrega_id, texto, orden) SELECT ?, ?, COALESCE(MAX(orden), 0) + 1 FROM entregas_equipo_items WHERE entrega_id = ?')->execute([$eid, mb_substr($t, 0, 400), $eid]);
+            if ($e['cerrada_en']) db()->prepare('UPDATE entregas_equipo SET cerrada_en = NULL, cerrada_por = NULL WHERE id = ?')->execute([$eid]);
+            $a_ent($eid, 'Paso agregado solo a esta entrega');
+        }
+        if ($acc === 'ent_borrar' && ((int)$e['creado_por'] === $yo || gestiona_usuarios())) {
+            db()->prepare('DELETE FROM entregas_equipo_items WHERE entrega_id = ?')->execute([$eid]);
+            db()->prepare('DELETE FROM entregas_equipo WHERE id = ?')->execute([$eid]);
+            $a_ent(0, 'Entrega borrada');
+        }
+        $a_ent($eid);
+    }
+
+    // listas de cada departamento: solo quienes gestionan usuarios. Un paso por linea
+    if ($acc === 'ent_plantilla' && gestiona_usuarios() && ent_instalado()) {
+        $pid = (int)($_POST['plantilla'] ?? 0);
+        $nombre = trim($_POST['nombre'] ?? '');
+        $pasos = array_values(array_filter(array_map(fn($l) => mb_substr(trim($l), 0, 400), preg_split('/\R/', $_POST['pasos'] ?? '')), 'strlen'));
+        if ($nombre === '' || !$pasos) volver('Pon el nombre del departamento y al menos un paso', 'error', '&plantillas=1');
+        if ($pid) db()->prepare('UPDATE checklist_plantillas SET nombre = ? WHERE id = ?')->execute([$nombre, $pid]);
+        else { db()->prepare('INSERT INTO checklist_plantillas (nombre, orden) SELECT ?, COALESCE(MAX(orden), 0) + 1 FROM checklist_plantillas')->execute([$nombre]); $pid = (int)db()->lastInsertId(); }
+        db()->prepare('DELETE FROM checklist_plantilla_items WHERE plantilla_id = ?')->execute([$pid]);
+        $ins = db()->prepare('INSERT INTO checklist_plantilla_items (plantilla_id, texto, orden) VALUES (?, ?, ?)');
+        foreach ($pasos as $i => $t) $ins->execute([$pid, $t, $i + 1]);
+        $_POST['vista'] = 'entregas';
+        volver('Lista de ' . $nombre . ' guardada (' . count($pasos) . ' pasos). Las entregas ya abiertas no cambian.', 'ok', '&plantillas=1');
+    }
 
     // bloc de notas personal: todo filtrado por usuario_id, nadie mas lo ve
     if (str_starts_with($acc, 'np_')) {
@@ -221,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- vista ----------
-$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'notas' => 'Mis notas'];
+$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'entregas' => 'Entregas de equipo', 'notas' => 'Mis notas'];
 if (gestiona_usuarios()) $vistas['tipos'] = 'Lista de tareas';
 $vista = isset($vistas[$_GET['vista'] ?? '']) ? $_GET['vista'] : 'mias';
 $sql = sql_tareas();
@@ -281,6 +340,7 @@ $st = db()->prepare('SELECT COUNT(*) FROM tareas WHERE creado_por = ? AND privad
 $st->execute([$yo, $yo]);
 $conteo['mande'] = (int)$st->fetchColumn();
 $conteo['equipo'] = (int)db()->query('SELECT COUNT(*) FROM tareas WHERE privada = 0 AND hecha = 0')->fetchColumn();
+$conteo['entregas'] = ent_abiertas_count();
 
 $tipos = tipos_tarea();
 $colabs = db()->query('SELECT id, nombre FROM colaboradores WHERE activo = 1 ORDER BY nombre')->fetchAll();
@@ -329,7 +389,7 @@ require __DIR__ . '/inc/header.php';
   <div><h1>Tareas del equipo</h1><small>Grupo de sistemas: <?= e(implode(', ', array_map(fn($m) => explode(' ', $m['nombre'])[0], $miembros))) ?></small></div>
 </div>
 
-<?php if ($vista !== 'notas' && $vista !== 'tipos'): ?>
+<?php if ($vista !== 'notas' && $vista !== 'tipos' && $vista !== 'entregas'): ?>
 <form method="post" class="tarjeta tarea-nueva" autocomplete="off"><?= csrf_campo() ?><input type="hidden" name="accion" value="crear"><input type="hidden" name="vista" value="<?= e($vista) ?>">
   <div class="tn-fila">
     <select name="tipo_id" class="tn-tipo" required><?= opciones_tipo($tipos, 0) ?></select>
@@ -375,6 +435,8 @@ require __DIR__ . '/inc/header.php';
     </div>
     <?php endforeach; ?>
   </div>
+
+<?php elseif ($vista === 'entregas'): require __DIR__ . '/inc/tareas_entregas_vista.php'; ?>
 
 <?php elseif ($vista === 'tipos'): $todos = tipos_tarea(false); ?>
   <p class="tenue" style="margin-top:-4px">La lista que aparece al crear una tarea. Solo la pueden cambiar quienes administran usuarios. Si desactivas una, deja de salir en la lista, pero las tareas que ya la usan no cambian.</p>

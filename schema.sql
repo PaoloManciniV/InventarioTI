@@ -516,3 +516,49 @@ SELECT * FROM (SELECT 'Computador' n, 'PC' p, 6 m UNION ALL SELECT 'Portatil', '
   UNION ALL SELECT 'Otro', 'OTR', NULL UNION ALL SELECT 'Tablet', 'TAB', NULL UNION ALL SELECT 'Access point', 'AP', NULL
   UNION ALL SELECT 'Servidor', 'SRV', NULL UNION ALL SELECT 'Servidor virtual', 'VM', NULL UNION ALL SELECT 'Video beam', 'VB', NULL) t
 WHERE NOT EXISTS (SELECT 1 FROM categorias);
+
+-- entregas de equipo con checklist por departamento (las listas se cargan desde Tareas > Entregas de equipo)
+CREATE TABLE IF NOT EXISTS checklist_plantillas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(80) NOT NULL,
+  orden INT NOT NULL DEFAULT 0,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_nombre (nombre)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS checklist_plantilla_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  plantilla_id INT NOT NULL,
+  texto VARCHAR(400) NOT NULL,
+  orden INT NOT NULL DEFAULT 0,
+  KEY idx_plantilla (plantilla_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS entregas_equipo (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  plantilla_id INT NULL,
+  departamento VARCHAR(80) NOT NULL,
+  motivo VARCHAR(20) NOT NULL DEFAULT 'nuevo',
+  colaborador_id INT NULL,
+  item_id INT NULL,
+  para_id INT NULL,
+  creado_por INT NOT NULL,
+  creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  nota TEXT NULL,
+  cerrada_en DATETIME NULL,
+  cerrada_por INT NULL,
+  KEY idx_abiertas (cerrada_en),
+  KEY idx_colaborador (colaborador_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS entregas_equipo_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  entrega_id INT NOT NULL,
+  texto VARCHAR(400) NOT NULL,
+  orden INT NOT NULL DEFAULT 0,
+  hecho TINYINT(1) NOT NULL DEFAULT 0,
+  hecho_por INT NULL,
+  hecho_en DATETIME NULL,
+  nota VARCHAR(255) NULL,
+  KEY idx_entrega (entrega_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
