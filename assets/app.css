@@ -391,7 +391,7 @@ tr.fila-servidor td:first-child { box-shadow: inset 4px 0 0 #b052ff; }
 .sticker-prev svg { width: 100%; height: auto; box-shadow: 0 1px 4px rgba(0,0,0,.35); border-radius: 3px; }
 #impresion { display: none; }
 @media print {
-  body > *:not(#impresion) { display: none !important; }
+  body:has(#impresion) > *:not(#impresion) { display: none !important; }
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
   #impresion { display: block !important; }
   .hoja-sticker { page-break-after: always; break-after: page; overflow: hidden; }
@@ -699,3 +699,9 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 .ent-plantillas textarea { font-size: 13px; }
 .ent-alista { display: flex; gap: 6px; align-items: center; font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--tenue); cursor: pointer; }
 .ent-alista input { width: auto; margin: 0; }
+.manual-entregas h3 { margin: 22px 0 8px; font-size: 15px; border-bottom: 1px solid var(--borde); padding-bottom: 4px; }
+.manual-entregas ol { padding-left: 20px; line-height: 1.6; }
+.manual-check { list-style: none; padding-left: 0; columns: 2 340px; column-gap: 28px; margin: 0; }
+.manual-check li { break-inside: avoid; padding: 3px 0 3px 24px; position: relative; font-size: 14px; }
+.manual-check li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 12px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; opacity: .6; }
+@media print { .lateral, .barra, .pestanas-herr, .no-imprimir, .ayuda, .cabecera, .fab-firmar { display: none !important; } .principal { margin: 0 !important; } .tarjeta { border: 0 !important; box-shadow: none !important; } body { background: #fff !important; color: #000 !important; } .manual-entregas h3 { break-after: avoid; } }

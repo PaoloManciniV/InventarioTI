@@ -8,6 +8,29 @@ if (!ent_instalado()): ?>
 $ent_id = (int)($_GET['ent'] ?? 0);
 $gestiona = gestiona_usuarios();
 
+// ---------------------------------------------------------------- manual: todas las listas, para leer o imprimir (siempre al dia)
+if (!empty($_GET['manual'])):
+  $pls = db()->query('SELECT * FROM checklist_plantillas WHERE activo = 1 ORDER BY orden, nombre')->fetchAll(); ?>
+  <p class="no-imprimir"><a href="?vista=entregas">← Volver a las entregas</a> · <a href="#" onclick="window.print();return false">Imprimir o guardar en PDF</a></p>
+  <div class="tarjeta manual-entregas">
+    <h2 style="margin-top:0">Manual de entrega de equipos</h2>
+    <p class="tenue">Qué se instala y se configura según el departamento. Es la misma lista que sale al abrir una entrega; si se cambia aquí, cambia el manual.</p>
+    <h3>Cómo se hace</h3>
+    <ol>
+      <li>En <b>Tareas → Entregas de equipo</b> escoge el departamento, la persona, el equipo, si es nuevo o reasignado y quién lo alista.</li>
+      <li>Dale <b>Abrir checklist</b> y marca cada paso a medida que lo terminas.</li>
+      <li>Si falta algo, agrégalo con <b>Agregar paso</b>; si lo dejas marcado, queda en la lista del departamento para las próximas.</li>
+      <li>Al marcar el último paso la entrega se cierra sola y le llega un correo a quien la abrió.</li>
+      <li>La entrega del equipo a la persona se hace con su acta y firma en <b>Entregas (actas)</b>.</li>
+    </ol>
+    <?php foreach ($pls as $pl):
+      $st = db()->prepare('SELECT texto FROM checklist_plantilla_items WHERE plantilla_id = ? ORDER BY orden, id'); $st->execute([$pl['id']]); ?>
+      <h3><?= e($pl['nombre']) ?></h3>
+      <ul class="manual-check"><?php foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t): ?><li><?= e($t) ?></li><?php endforeach; ?></ul>
+    <?php endforeach; ?>
+  </div>
+<?php return; endif;
+
 // ---------------------------------------------------------------- listas por departamento (editar)
 if (!empty($_GET['plantillas']) && $gestiona):
   $pls = db()->query('SELECT * FROM checklist_plantillas WHERE activo = 1 ORDER BY orden, nombre')->fetchAll(); ?>
@@ -105,6 +128,7 @@ $tarjeta_entrega = function ($x) { ?>
     <div class="campo"><label>Nota (opcional)</label><input name="nota" placeholder="Ej. viene de Compras, conservar sus archivos"></div>
   </div>
   <p style="margin-bottom:0"><button class="btn btn-primario">Abrir checklist</button>
+    <a class="btn btn-borde" href="?vista=entregas&amp;manual=1">Ver manual</a>
     <?php if ($gestiona): ?><a class="btn btn-borde" href="?vista=entregas&amp;plantillas=1">Editar listas por departamento</a><?php endif; ?></p>
 </form>
 
