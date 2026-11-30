@@ -59,8 +59,9 @@ if ($ent_id && ($e = ent_get($ent_id))):
     <?php endforeach; ?>
     </div>
 
-    <form method="post" style="display:flex;gap:8px;margin-top:14px"><?= csrf_campo() ?><input type="hidden" name="accion" value="ent_paso"><input type="hidden" name="vista" value="entregas"><input type="hidden" name="ent" value="<?= $ent_id ?>">
-      <input name="texto" placeholder="¿Falta algo? Agrega un paso solo para esta entrega" style="flex:1" required>
+    <form method="post" style="display:flex;gap:8px 12px;margin-top:14px;flex-wrap:wrap;align-items:center"><?= csrf_campo() ?><input type="hidden" name="accion" value="ent_paso"><input type="hidden" name="vista" value="entregas"><input type="hidden" name="ent" value="<?= $ent_id ?>">
+      <input name="texto" placeholder="¿Falta algo? Escribe el paso" style="flex:1;min-width:240px" required>
+      <?php if ($e['plantilla_id']): ?><label class="ent-alista"><input type="checkbox" name="a_lista" value="1" checked> Agregarlo también a la lista de <?= e($e['departamento']) ?> para las próximas entregas</label><?php endif; ?>
       <button class="btn btn-borde btn-sm">Agregar paso</button>
     </form>
     <?php if ((int)$e['creado_por'] === $yo || $gestiona): ?>

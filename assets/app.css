@@ -697,3 +697,5 @@ tr:hover .cond-mas, .ficha .cond-mas, .cond-mas:focus { opacity: 1; }
 .ent-mini .ent-barra { flex: 1; margin: 0; }
 .ent-plantillas { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .ent-plantillas textarea { font-size: 13px; }
+.ent-alista { display: flex; gap: 6px; align-items: center; font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--tenue); cursor: pointer; }
+.ent-alista input { width: auto; margin: 0; }

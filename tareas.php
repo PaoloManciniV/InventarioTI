@@ -95,8 +95,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($acc === 'ent_paso') {
             $t = trim(preg_replace('/\s+/', ' ', $_POST['texto'] ?? ''));
-            if ($t !== '') db()->prepare('INSERT INTO entregas_equipo_items (entrega_id, texto, orden) SELECT ?, ?, COALESCE(MAX(orden), 0) + 1 FROM entregas_equipo_items WHERE entrega_id = ?')->execute([$eid, mb_substr($t, 0, 400), $eid]);
+            if ($t === '') $a_ent($eid);
+            $t = mb_substr($t, 0, 400);
+            db()->prepare('INSERT INTO entregas_equipo_items (entrega_id, texto, orden) SELECT ?, ?, COALESCE(MAX(orden), 0) + 1 FROM entregas_equipo_items WHERE entrega_id = ?')->execute([$eid, $t, $eid]);
             if ($e['cerrada_en']) db()->prepare('UPDATE entregas_equipo SET cerrada_en = NULL, cerrada_por = NULL WHERE id = ?')->execute([$eid]);
+            // tambien a la lista del departamento, para las proximas entregas (si no estaba ya)
+            if (!empty($_POST['a_lista']) && $e['plantilla_id']) {
+                $st = db()->prepare('SELECT 1 FROM checklist_plantilla_items WHERE plantilla_id = ? AND LOWER(texto) = LOWER(?)');
+                $st->execute([$e['plantilla_id'], $t]);
+                if (!$st->fetchColumn()) db()->prepare('INSERT INTO checklist_plantilla_items (plantilla_id, texto, orden) SELECT ?, ?, COALESCE(MAX(orden), 0) + 1 FROM checklist_plantilla_items WHERE plantilla_id = ?')->execute([$e['plantilla_id'], $t, $e['plantilla_id']]);
+                $a_ent($eid, 'Paso agregado a esta entrega y a la lista de ' . $e['departamento'] . ': ya sale en las próximas');
+            }
             $a_ent($eid, 'Paso agregado solo a esta entrega');
         }
         if ($acc === 'ent_borrar' && ((int)$e['creado_por'] === $yo || gestiona_usuarios())) {
