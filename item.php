@@ -145,6 +145,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
         $v = trim($_POST[$k] ?? '');
         $d[$k] = $v === '' ? null : $v;
     }
+    // procesador, ram y disco (solo PC) quedan como lineas al inicio de las especificaciones
+    if (isset($_POST['sp_proc'])) {
+        $lin = [];
+        foreach (['sp_proc' => 'Procesador', 'sp_ram' => 'RAM', 'sp_disco' => 'Disco'] as $k => $t) { $v = trim($_POST[$k] ?? ''); if ($v !== '') $lin[] = "$t: $v"; }
+        if ($d['especificaciones'] !== null) $lin[] = $d['especificaciones'];
+        $d['especificaciones'] = $lin ? implode("\n", $lin) : null;
+    }
     $d['cantidad'] = max(1, (int)($_POST['cantidad'] ?? 1));
     // de quien era antes (opcional): lo que llega de un gerente, de otra sede o de un equipo desarmado
     if (isset($_POST['ultimo_dueno'])) { $v = trim(preg_replace('/\s+/', ' ', $_POST['ultimo_dueno'])); $d['ultimo_dueno'] = $v === '' ? null : mb_substr($v, 0, 150); }
@@ -382,7 +389,17 @@ require __DIR__ . '/inc/header.php';
         $fmt = $item['formato'] ?? '';
         if ($fmt === '' && !empty($item['categoria_id'])) { $cn = db()->prepare('SELECT nombre FROM categorias WHERE id = ?'); $cn->execute([$item['categoria_id']]); if (mb_strtolower((string)$cn->fetchColumn()) === 'portatil') $fmt = 'portatil'; }
         foreach (formatos_pc() as $k => $v): ?><option value="<?= $k ?>" <?= $fmt === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></div>
+    <?php // separa "Procesador: / RAM: / Disco:" del resto del texto
+      $sp = ['Procesador' => '', 'RAM' => '', 'Disco' => '']; $sp_resto = [];
+      foreach (preg_split('/\r?\n/', (string)($item['especificaciones'] ?? '')) as $l) {
+          if (preg_match('/^\s*(Procesador|RAM|Disco)\s*:\s*(.*)$/iu', $l, $m)) { foreach ($sp as $k => $_) if (strcasecmp($k, $m[1]) === 0) $sp[$k] = trim($m[2]); }
+          elseif (trim($l) !== '') $sp_resto[] = $l;
+      } ?>
+    <div class="campo" data-solo-pc><label>Procesador</label><input name="sp_proc" value="<?= e($sp['Procesador']) ?>" placeholder="Ej. Core i5 12va"></div>
+    <div class="campo" data-solo-pc><label>RAM</label><input name="sp_ram" list="sp_rams" value="<?= e($sp['RAM']) ?>" placeholder="Ej. 16 GB"><datalist id="sp_rams"><option value="8 GB"><option value="16 GB"><option value="32 GB"></datalist></div>
+    <div class="campo" data-solo-pc><label>Disco</label><input name="sp_disco" list="sp_discos" value="<?= e($sp['Disco']) ?>" placeholder="Ej. SSD 512 GB"><datalist id="sp_discos"><option value="SSD 256 GB"><option value="SSD 512 GB"><option value="SSD 1 TB"></datalist></div>
     <div class="campo"><label>Condición física (opcional)</label><input name="condicion" list="condiciones" maxlength="120" value="<?= e($item['condicion'] ?? '') ?>" placeholder="Ej. Mal estado · sin disco"><datalist id="condiciones"><option value="Nuevo"><option value="Usado"><option value="Mal estado"><option value="Regular"><option value="Mal estado · sin disco"><option value="Pantalla rota"><option value="Batería dañada"></datalist></div>
+    <div class="campo ancho"><label>Otras especificaciones (opcional)</label><textarea name="especificaciones" rows="2" placeholder="Pantalla, IMEI, talla, lo que sirva para reconocerlo…"><?= e(implode("\n", $sp_resto)) ?></textarea></div>
   </div>
   <h3 class="paso"><span>2</span> Dónde está y quién lo tiene</h3>
   <div class="rejilla">
@@ -424,13 +441,12 @@ require __DIR__ . '/inc/header.php';
     </div>
   </details>
   <details class="mas-opciones">
-    <summary><?= icono('config', 16) ?> Más detalles <small>etiqueta, cantidad, compra, mantenimiento, PIN, especificaciones</small></summary>
+    <summary><?= icono('config', 16) ?> Más detalles <small>etiqueta, cantidad, compra, mantenimiento, PIN</small></summary>
     <div class="rejilla">
     <div class="campo"><label>Etiqueta (vacio = automatica)</label><input name="etiqueta" value="<?= e($item['etiqueta'] ?? '') ?>" placeholder="PC-0001"></div>
     <div class="campo"><label>Cantidad</label><input type="number" min="1" name="cantidad" value="<?= e($item['cantidad'] ?? 1) ?>"></div>
     <div class="campo"><label>Fecha de compra</label><input type="date" name="fecha_compra" value="<?= e($item['fecha_compra'] ?? '') ?>"></div>
     <div class="campo"><label>Valor</label><input name="valor" inputmode="decimal" value="<?= e($item['valor'] ?? '') ?>"></div>
-    <div class="campo ancho"><label>Especificaciones (procesador, ram, disco, imei, talla...)</label><textarea name="especificaciones"><?= e($item['especificaciones'] ?? '') ?></textarea></div>
     <div class="campo"><label>Mantenimiento cada (meses)</label><input type="number" min="0" name="mant_meses" value="<?= e($item['mant_meses'] ?? '') ?>" placeholder="El de la categoria"></div>
     <div class="campo"><label>Próximo mantenimiento (fecha fija, opcional)</label><input type="date" name="proximo_mant" value="<?= e($item['proximo_mant'] ?? '') ?>"></div>
     <div class="campo"><label>Toner / consumible</label><input name="consumible" value="<?= e($item['consumible'] ?? '') ?>" placeholder="TK 3182"></div>
@@ -454,9 +470,9 @@ require __DIR__ . '/inc/header.php';
 <script>
 // "Tipo de PC" solo aparece si es un computador o portatil
 (function () {
-  var cat = document.querySelector('select[name="categoria_id"]'), pc = document.querySelector('[data-solo-pc]');
-  if (!cat || !pc) return;
-  function ver() { var t = (cat.options[cat.selectedIndex] || {}).text || ''; pc.hidden = !/computador|port[aá]til/i.test(t); }
+  var cat = document.querySelector('select[name="categoria_id"]'), pc = document.querySelectorAll('[data-solo-pc]');
+  if (!cat || !pc.length) return;
+  function ver() { var t = (cat.options[cat.selectedIndex] || {}).text || '', si = /computador|port[aá]til/i.test(t); pc.forEach(function (x) { x.hidden = !si; }); }
   cat.addEventListener('change', ver); ver();
 })();
 </script>
