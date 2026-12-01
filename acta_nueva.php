@@ -23,8 +23,32 @@ if ($colab_id) {
     $colab = $st->fetch();
 }
 
+$nuevo_eq = null; // equipo nuevo escrito en el formulario (se crea solo si todo lo demas esta bien)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_csrf();
+    // persona nueva: se escribe el nombre en "Recibe" y se le da "+ Agregar"
+    if (($_POST['colab'] ?? '') === 'nuevo' && ($nn = trim(preg_replace('/\s+/', ' ', $_POST['colab_nuevo'] ?? ''))) !== '') {
+        $ced = trim($_POST['p_cedula'] ?? '');
+        $st = db()->prepare('SELECT * FROM colaboradores WHERE (LOWER(nombre) = LOWER(?)) OR (? <> \'\' AND cedula = ?) ORDER BY activo DESC LIMIT 1');
+        $st->execute([$nn, $ced, $ced]);
+        if ($ya = $st->fetch()) {
+            if (!$ya['activo']) db()->prepare('UPDATE colaboradores SET activo = 1, inactivado_en = NULL WHERE id = ?')->execute([$ya['id']]);
+            $colab_id = (int)$ya['id'];
+        } else {
+            db()->prepare('INSERT INTO colaboradores (nombre, cedula, email, area, cargo, telefono, sede_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([mb_substr($nn, 0, 150), $ced ?: null, trim($_POST['p_email'] ?? '') ?: null, trim($_POST['p_area'] ?? '') ?: null, trim($_POST['p_cargo'] ?? '') ?: null, trim($_POST['p_tel'] ?? '') ?: null, (int)($_POST['sede_id'] ?? 0) ?: null]);
+            $colab_id = (int)db()->lastInsertId();
+            auditar('colaboradores', $colab_id, null, null, 'Creado al hacer un acta de entrega');
+        }
+        $st = db()->prepare('SELECT * FROM colaboradores WHERE id = ?');
+        $st->execute([$colab_id]);
+        $colab = $st->fetch();
+    }
+    // equipo nuevo que todavia no esta en el inventario
+    if ($tipo === 'entrega' && !$historica && (int)($_POST['n_cat'] ?? 0) && (trim($_POST['n_marca'] ?? '') . trim($_POST['n_modelo'] ?? '') . trim($_POST['n_serial'] ?? '')) !== '') {
+        $nuevo_eq = ['cat' => (int)$_POST['n_cat'], 'marca' => mb_substr(trim($_POST['n_marca'] ?? ''), 0, 80), 'modelo' => mb_substr(trim($_POST['n_modelo'] ?? ''), 0, 120),
+            'serial' => mb_substr(trim($_POST['n_serial'] ?? ''), 0, 120), 'specs' => trim($_POST['n_specs'] ?? ''), 'cond' => trim($_POST['n_cond'] ?? '') ?: 'Nuevo'];
+    }
     $sel = array_map('intval', $_POST['item'] ?? []);
     $cond = $_POST['condicion'] ?? [];
     $libres = [];
@@ -36,8 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $fecha = $historica ? ($_POST['fecha'] ?? '') : date('Y-m-d');
 
-    if (!$colab) $error = 'Selecciona el colaborador';
-    elseif (!$sel && !$libres) $error = 'Agrega al menos un item';
+    if (!$colab) $error = 'Escoge a quién se le entrega (o escribe el nombre y dale "+ Agregar" si es nuevo)';
+    elseif (!$sel && !$libres && !$nuevo_eq) $error = 'Marca el equipo que se entrega (o regístralo en "Equipo nuevo")';
+    elseif ($nuevo_eq && $nuevo_eq['serial'] !== '' && db()->query('SELECT COUNT(*) FROM items WHERE serial = ' . db()->quote($nuevo_eq['serial']))->fetchColumn()) $error = 'Ya hay un equipo con el serial ' . $nuevo_eq['serial'] . ': búscalo en la lista';
     elseif ($sel && !$historica && $tipo === 'entrega') {
         // que nadie lo haya tomado mientras tanto y que en prestamo solo vaya lo prestable
         $st = db()->prepare('SELECT i.etiqueta, i.estado, i.colaborador_id, i.prestado_a, c.nombre categoria FROM items i LEFT JOIN categorias c ON c.id = i.categoria_id
@@ -54,6 +79,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$error) {
         $pdo = db();
         $pdo->beginTransaction();
+        if ($nuevo_eq) {
+            $cn = $pdo->prepare('SELECT nombre FROM categorias WHERE id = ?');
+            $cn->execute([$nuevo_eq['cat']]);
+            $nom = $cn->fetchColumn() ?: 'Equipo'; // marca y modelo van en sus campos (el acta los junta)
+            $pdo->prepare("INSERT INTO items (etiqueta, nombre, marca, modelo, serial, categoria_id, cantidad, estado, condicion, especificaciones, ubicacion, sede_id, creado) VALUES (?, ?, ?, ?, ?, ?, 1, 'disponible', ?, ?, 'Sistemas', ?, NOW())")
+                ->execute([siguiente_etiqueta($nuevo_eq['cat']), $nom, $nuevo_eq['marca'] ?: null, $nuevo_eq['modelo'] ?: null, $nuevo_eq['serial'] ?: null, $nuevo_eq['cat'], $nuevo_eq['cond'], $nuevo_eq['specs'] ?: null, (int)($_POST['sede_id'] ?? 0) ?: ($colab['sede_id'] ?: null)]);
+            $nid = (int)$pdo->lastInsertId();
+            registrar_movimiento($nid, 'alta', 'Item creado al hacer el acta de entrega');
+            $sel[] = $nid;
+            $cond[$nid] = $nuevo_eq['cond'];
+        }
         $consec = siguiente_consecutivo($tipo, substr($fecha, 0, 4));
         $sede_id = (int)($_POST['sede_id'] ?? 0) ?: ($colab['sede_id'] ?: null);
         $aplica = $historica ? (!empty($_POST['aplica']) ? 1 : 0) : 1;
@@ -111,7 +147,7 @@ if ($tipo === 'entrega') {
     $sql = "SELECT i.*, c.nombre categoria, col.nombre responsable FROM items i LEFT JOIN categorias c ON c.id = i.categoria_id
         LEFT JOIN colaboradores col ON col.id = i.colaborador_id WHERE "
         . ($historica ? "i.estado <> 'baja'" : "i.estado = 'disponible' AND i.colaborador_id IS NULL AND i.prestado_a IS NULL
-            AND (COALESCE(TRIM(i.ubicacion), '') = '' OR i.ubicacion = 'Sistemas') AND COALESCE(c.nombre, '') NOT IN ($fijas)") . ' ORDER BY i.etiqueta';
+            AND COALESCE(c.nombre, '') NOT IN ($fijas)") . ' ORDER BY i.etiqueta';
     $candidatos = db()->query($sql)->fetchAll();
 } else {
     $candidatos = [];
@@ -151,11 +187,21 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
   <div class="tarjeta">
     <div class="rejilla">
       <div class="campo"><label><?= $tipo === 'entrega' ? 'Recibe' : 'Devuelve' ?> *</label>
-        <select name="colab" required data-buscar onchange="location='<?= e($qs(['colab' => null])) ?>&colab=' + this.value">
+        <select name="colab" required data-buscar <?= $tipo === 'entrega' && !$historica ? 'data-crear="colab_nuevo" ' : '' ?>data-placeholder="Escribe el nombre o la cédula…" onchange="if (this.value === 'nuevo') { document.getElementById('persona-nueva').hidden = false; } else if (this.value) { location='<?= e($qs(['colab' => null])) ?>&colab=' + this.value; }">
           <option value="">Seleccionar...</option>
           <?php foreach ($colabs as $c): ?><option value="<?= $c['id'] ?>" <?= (int)$c['id'] === $colab_id ? 'selected' : '' ?>><?= e($c['nombre']) ?><?= $c['cedula'] ? ' · ' . e($c['cedula']) : '' ?></option><?php endforeach; ?>
         </select>
-        <small><a href="colaborador.php" target="_blank">+ Nueva ficha</a> (luego recarga)</small></div>
+        <small><?= $tipo === 'entrega' && !$historica ? '¿No está? Escribe el nombre completo y dale "+ Agregar"' : '<a href="colaborador.php" target="_blank">+ Nueva ficha</a> (luego recarga)' ?></small></div>
+      <?php if ($tipo === 'entrega' && !$historica): ?>
+      <div class="campo ancho" id="persona-nueva" hidden>
+        <div class="rejilla" style="padding:12px;border:1px dashed var(--borde);border-radius:6px">
+          <div class="campo"><label>Cédula</label><input name="p_cedula" inputmode="numeric" value="<?= e($_POST['p_cedula'] ?? '') ?>"></div>
+          <div class="campo"><label>Correo (le llega el acta para firmar)</label><input name="p_email" type="email" value="<?= e($_POST['p_email'] ?? '') ?>"></div>
+          <div class="campo"><label>Área</label><input name="p_area" placeholder="Ej. Comercial" value="<?= e($_POST['p_area'] ?? '') ?>"></div>
+          <div class="campo"><label>Cargo</label><input name="p_cargo" value="<?= e($_POST['p_cargo'] ?? '') ?>"></div>
+          <div class="campo"><label>Celular</label><input name="p_tel" inputmode="tel" value="<?= e($_POST['p_tel'] ?? '') ?>"></div>
+        </div><small>Persona nueva: queda creada en Personas con estos datos.</small></div>
+      <?php endif; ?>
       <div class="campo"><label>Bodega</label><select name="sede_id"><?= opciones(sedes(), $colab['sede_id'] ?? '', 'nombre', 'La del colaborador') ?></select></div>
       <?php if ($historica): ?>
         <div class="campo"><label>Fecha del acta en papel *</label><input type="date" name="fecha" required max="<?= date('Y-m-d') ?>" value="<?= e($_POST['fecha'] ?? '') ?>"></div>
@@ -195,6 +241,21 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
     </tbody></table></div>
     <?php endif; ?>
   </div>
+
+  <?php if ($tipo === 'entrega' && !$historica): ?>
+  <details class="tarjeta mas-opciones" style="padding:0 18px"<?= $nuevo_eq ? ' open' : '' ?>>
+    <summary><?= icono('agregar', 16) ?> ¿El equipo no está en la lista? Regístralo aquí <small>queda en el inventario y en esta acta</small></summary>
+    <div class="rejilla">
+      <div class="campo"><label>Qué es</label><select name="n_cat"><option value="">Escoge…</option>
+        <?php foreach (db()->query('SELECT id, nombre FROM categorias ORDER BY nombre')->fetchAll() as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (int)($_POST['n_cat'] ?? 0) === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?></select></div>
+      <div class="campo"><label>Marca</label><input name="n_marca" placeholder="Lenovo" value="<?= e($_POST['n_marca'] ?? '') ?>"></div>
+      <div class="campo"><label>Modelo</label><input name="n_modelo" placeholder="IdeaPad 3" value="<?= e($_POST['n_modelo'] ?? '') ?>"></div>
+      <div class="campo"><label>Serial</label><input name="n_serial" value="<?= e($_POST['n_serial'] ?? '') ?>"></div>
+      <div class="campo ancho"><label>Especificaciones</label><input name="n_specs" placeholder="Procesador, RAM, disco… (ej. Core i5 · 16 GB · SSD 512 GB)" value="<?= e($_POST['n_specs'] ?? '') ?>"></div>
+      <div class="campo"><label>Condición</label><input name="n_cond" value="<?= e($_POST['n_cond'] ?? 'Nuevo') ?>"></div>
+    </div>
+  </details>
+  <?php endif; ?>
 
   <div class="tarjeta">
     <h2>Otros elementos sin etiqueta</h2>

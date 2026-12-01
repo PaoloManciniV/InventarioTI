@@ -34,7 +34,7 @@ function cambiar_responsable($item, $nuevo, $motivo, $fecha) {
     if ($antes_id) guardar_ultimo_dueno($id);
     // si estaba por ubicar (extraviado) y aparecio, queda asignado a quien lo tiene o disponible en sistemas
     $estado = $nuevo ? (in_array($item['estado'], ['disponible', 'instalado', 'extraviado'], true) ? 'asignado' : $item['estado']) : (in_array($item['estado'], ['asignado', 'instalado', 'extraviado'], true) ? 'disponible' : $item['estado']);
-    db()->prepare('UPDATE items SET colaborador_id = ?, estado = ?, prestado_a = NULL, actualizado = NOW() WHERE id = ?')->execute([$nuevo ?: null, $estado, $id]);
+    db()->prepare("UPDATE items SET colaborador_id = ?, estado = ?, ubicacion = IF(? = 'disponible', 'Sistemas', ubicacion), prestado_a = NULL, actualizado = NOW() WHERE id = ?")->execute([$nuevo ?: null, $estado, $estado, $id]);
     if (!$nuevo) quitar_ip_si_libre($id);
     if (col_conectado()) db()->prepare("UPDATE items SET colaborador_id = ?, estado = ? WHERE conectado_a = ? AND estado IN ('asignado', 'instalado')")->execute([$nuevo ?: null, $nuevo ? 'asignado' : 'instalado', $id]);
     db()->prepare('INSERT INTO movimientos (item_id, tipo, colaborador_id, usuario_id, detalle, fecha) VALUES (?, ?, ?, ?, ?, ?)')
@@ -55,8 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
         if (isset(estados_item()[$nuevo]) && $nuevo !== 'prestado' && ($nuevo !== 'asignado' || $ok_asig)) {
             $nota = trim($_POST['nota'] ?? '');
             if (in_array($nuevo, ['disponible', 'danado', 'baja', 'extraviado'], true)) guardar_ultimo_dueno($id);
-            db()->prepare('UPDATE items SET estado = ?, colaborador_id = IF(? IN (\'baja\', \'extraviado\', \'cedido\'), NULL, colaborador_id), prestado_a = NULL, actualizado = NOW() WHERE id = ?')
-                ->execute([$nuevo, $nuevo, $id]);
+            db()->prepare('UPDATE items SET estado = ?, colaborador_id = IF(? IN (\'baja\', \'extraviado\', \'cedido\', \'disponible\'), NULL, colaborador_id),
+                ubicacion = IF(? = \'disponible\', \'Sistemas\', ubicacion), prestado_a = NULL, actualizado = NOW() WHERE id = ?')
+                ->execute([$nuevo, $nuevo, $nuevo, $id]);
             auditar('items', $id, ['estado' => $item['estado']], ['estado' => $nuevo], $nota ?: null);
             quitar_ip_si_libre($id);
             registrar_movimiento($id, $nuevo, 'Cambio a ' . estados_item()[$nuevo] . ($nota ? ': ' . $nota : ''));
@@ -199,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
             if (isset($d['estado'])) {
                 if (in_array($d['estado'], ['disponible', 'danado', 'extraviado'], true)) guardar_ultimo_dueno($id);
                 if ($d['estado'] === 'extraviado') db()->prepare('UPDATE items SET colaborador_id = NULL WHERE id = ?')->execute([$id]);
-                if ($d['estado'] === 'disponible') quitar_ip_si_libre($id);
+                if ($d['estado'] === 'disponible') { db()->prepare("UPDATE items SET colaborador_id = NULL, prestado_a = NULL, ubicacion = 'Sistemas' WHERE id = ?")->execute([$id]); quitar_ip_si_libre($id); }
                 registrar_movimiento($id, $d['estado'] === 'instalado' ? 'asignado' : $d['estado'], 'Cambio a ' . ($d['estado'] === 'instalado' ? 'Asignado (a su ubicación)' : estados_item()[$d['estado']]) . ' al editar');
                 $item['estado'] = $d['estado'];
             }
@@ -533,6 +534,22 @@ require __DIR__ . '/inc/header.php';
   </div>
   <div>
     <?php if (es_admin()): ?>
+    <div class="tarjeta">
+      <?php if ($item['estado'] === 'disponible'): ?>
+      <h2>Está libre</h2>
+      <a class="btn btn-primario" style="width:100%;justify-content:center" href="acta_nueva.php?tipo=entrega&amp;items=<?= $id ?>"><?= icono('entregar', 16) ?> Entregar a una persona</a>
+      <p class="tenue" style="margin-bottom:0">Escoges o creas a la persona, le llega el acta para firmar y el equipo queda a su nombre.</p>
+      <?php elseif ($item['colaborador_id']): ?>
+      <h2>Lo tiene <?= e($item['responsable'] ?? 'alguien') ?></h2>
+      <a class="btn btn-primario" style="width:100%;justify-content:center" href="acta_nueva.php?tipo=devolucion&amp;colab=<?= (int)$item['colaborador_id'] ?>&amp;items=<?= $id ?>"><?= icono('recibir', 16) ?> Recibir (devolución con acta)</a>
+      <p class="tenue" style="margin-bottom:0">Cuando lo devuelva queda libre y se puede entregar a otra persona.</p>
+      <?php else: ?>
+      <h2><?= e(estados_item()[$item['estado']] ?? $item['estado']) ?></h2>
+      <p class="tenue" style="margin:0">Usa "Otras opciones" si necesitas cambiarlo.</p>
+      <?php endif; ?>
+    </div>
+    <details class="tarjeta mas-opciones" style="padding:0 18px">
+    <summary>Otras opciones <small>corregir sin acta: responsable, estado, separar</small></summary>
     <?php if (in_array($item['estado'], ['asignado', 'instalado', 'disponible', 'mantenimiento', 'danado', 'extraviado'], true)):
       $gente = db()->query('SELECT id, nombre, area FROM colaboradores WHERE activo = 1 ORDER BY nombre')->fetchAll(); ?>
     <form method="post" class="tarjeta">
@@ -556,7 +573,7 @@ require __DIR__ . '/inc/header.php';
       <h2>Cambiar estado</h2>
       <div class="campo"><select name="estado">
         <?php if (empty($item['colaborador_id'])): ?><option value="asignado">Asignado (a su ubicación)</option><?php endif; ?>
-        <option value="disponible">Disponible (libre, apagado)</option><option value="mantenimiento">Mantenimiento</option><option value="danado">Dañado</option><option value="extraviado">Extraviado</option><option value="cedido">Cedido a otra empresa</option><option value="baja">Dar de baja</option>
+        <option value="disponible">Disponible (vuelve a Sistemas, sin responsable)</option><option value="mantenimiento">Mantenimiento</option><option value="danado">Dañado</option><option value="extraviado">Extraviado</option><option value="cedido">Cedido a otra empresa</option><option value="baja">Dar de baja</option>
       </select></div>
       <div class="campo" style="margin:8px 0"><input name="nota" placeholder="Motivo o detalle" style="width:100%"></div>
       <button class="btn btn-borde btn-sm">Aplicar</button>
@@ -577,6 +594,7 @@ require __DIR__ . '/inc/header.php';
       </form>
     </details>
     <?php endif; ?>
+    </details>
     <?php endif; ?>
   </div>
 </div>
