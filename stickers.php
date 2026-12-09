@@ -184,23 +184,9 @@ require __DIR__ . '/inc/header.php';
     var margen = Math.max(8, Math.floor(2.5 * dpmm)), grosor = c.borde ? Math.max(3, Math.floor(0.6 * dpmm)) : 0, pad = Math.max(6, Math.floor(2 * dpmm));
     var x0 = margen + grosor + pad, y0 = x0, iw = W - 2 * x0, ih = H - 2 * y0, gap = Math.max(8, Math.floor(3 * dpmm)), quiet = 10;
     var largo = Math.max(1, texto.length), bc = code128(texto), total = bc.modulos + 2 * quiet, aviso = '';
-    var mejor = null, lado = false, modulo, fuente, ancho_bc, d = { W: W, H: H, margen: margen, grosor: grosor, texto: texto, bc: bc };
-    [4, 3, 2].some(function (m) {
-      if (total * m > 0.55 * iw) return false;
-      var abm = bc.modulos * m, libre = Math.max(0, quiet * m - (W - margen - grosor - (x0 + iw)));
-      var atm = iw - abm - libre - quiet * m, f = Math.floor(Math.min(ih * 0.6, atm / (ANCHO_LETRA * largo)));
-      if (f >= ih * 0.45) { mejor = [m, f]; return true; }
-      if (f >= ih * 0.28 && (!mejor || f > mejor[1])) mejor = [m, f];
-      return false;
-    });
-    var apilado = Math.floor(Math.min(ih * 0.42, iw / (ANCHO_LETRA * largo)));
-    if (mejor && mejor[1] >= apilado) {
-      lado = true; modulo = mejor[0]; fuente = mejor[1]; ancho_bc = bc.modulos * modulo;
-      d.alto_bc = Math.floor(ih * 0.8);
-      d.bx = Math.min(x0 + iw, W - margen - grosor - quiet * modulo) - ancho_bc;
-      d.ancho_txt = d.bx - quiet * modulo - x0;
-      d.by = y0 + Math.floor((ih - d.alto_bc) / 2); d.fy = y0 + Math.floor((ih - fuente) / 2);
-    } else {
+    var modulo, fuente, ancho_bc, d = { W: W, H: H, margen: margen, grosor: grosor, texto: texto, bc: bc };
+    // siempre apilado: texto arriba y codigo de barras abajo, tenga los caracteres que tenga
+    {
       modulo = Math.min(4, Math.floor(iw / total));
       if (modulo < 1) { modulo = 1; aviso = "'" + texto + "' es muy largo para este tamaño de etiqueta: las barras pueden salir cortadas."; }
       ancho_bc = bc.modulos * modulo;
