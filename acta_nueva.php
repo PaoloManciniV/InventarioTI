@@ -44,6 +44,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $st->execute([$colab_id]);
         $colab = $st->fetch();
     }
+    // cedula y correo de quien recibe: quedan en su ficha y en el acta, asi al firmar solo firma
+    if ($colab && isset($_POST['c_cedula'])) {
+        $ced = preg_replace('/[^0-9A-Za-z]/', '', $_POST['c_cedula']);
+        $mail = trim($_POST['c_email'] ?? '');
+        if ($ced !== '' && $ced !== (string)$colab['cedula']) { db()->prepare('UPDATE colaboradores SET cedula = ? WHERE id = ?')->execute([$ced, $colab['id']]); $colab['cedula'] = $ced; }
+        if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) && $mail !== (string)$colab['email']) { db()->prepare('UPDATE colaboradores SET email = ? WHERE id = ?')->execute([$mail, $colab['id']]); $colab['email'] = $mail; }
+    }
     // equipo nuevo que todavia no esta en el inventario
     if ($tipo === 'entrega' && !$historica && (int)($_POST['n_cat'] ?? 0) && (trim($_POST['n_marca'] ?? '') . trim($_POST['n_modelo'] ?? '') . trim($_POST['n_serial'] ?? '')) !== '') {
         $nuevo_eq = ['cat' => (int)$_POST['n_cat'], 'marca' => mb_substr(trim($_POST['n_marca'] ?? ''), 0, 80), 'modelo' => mb_substr(trim($_POST['n_modelo'] ?? ''), 0, 120),
@@ -192,6 +199,10 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
           <?php foreach ($colabs as $c): ?><option value="<?= $c['id'] ?>" <?= (int)$c['id'] === $colab_id ? 'selected' : '' ?>><?= e($c['nombre']) ?><?= $c['cedula'] ? ' · ' . e($c['cedula']) : '' ?></option><?php endforeach; ?>
         </select>
         <small><?= $tipo === 'entrega' && !$historica ? '¿No está? Escribe el nombre completo y dale "+ Agregar"' : '<a href="colaborador.php" target="_blank">+ Nueva ficha</a> (luego recarga)' ?></small></div>
+      <?php if ($colab && !$historica): ?>
+      <div class="campo"><label>Cédula</label><input name="c_cedula" inputmode="numeric" value="<?= e($_POST['c_cedula'] ?? $colab['cedula']) ?>" placeholder="Para que solo tenga que firmar"></div>
+      <div class="campo"><label>Correo (le llega el link para firmar)</label><input name="c_email" type="email" value="<?= e($_POST['c_email'] ?? $colab['email']) ?>"></div>
+      <?php endif; ?>
       <?php if ($tipo === 'entrega' && !$historica): ?>
       <div class="campo ancho" id="persona-nueva" hidden>
         <div class="rejilla" style="padding:12px;border:1px dashed var(--borde);border-radius:6px">

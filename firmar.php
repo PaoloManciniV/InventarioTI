@@ -14,12 +14,8 @@ $vencido = $a && $a['estado'] === 'pendiente' && strtotime((string)$a['token_exp
 $error = '';
 
 if ($a && $a['estado'] === 'pendiente' && !$vencido && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (empty($_POST['acepto'])) {
-        $error = 'Debes confirmar que revisaste el acta';
-    } else {
-        $error = firmar_acta($a['id'], $_POST['firma_data'] ?? '', $_POST['firma_nombre'] ?? '', $_POST['firma_cedula'] ?? '', 'link');
-        if (!$error) ir('firmar.php?t=' . $token . '&ok=1');
-    }
+    $error = firmar_acta($a['id'], $_POST['firma_data'] ?? '', $_POST['firma_nombre'] ?? '', $_POST['firma_cedula'] ?? '', 'link');
+    if (!$error) ir('firmar.php?t=' . $token . '&ok=1');
 }
 ?><!doctype html>
 <html lang="es">
@@ -51,14 +47,10 @@ if ($a && $a['estado'] === 'pendiente' && !$vencido && $_SERVER['REQUEST_METHOD'
     <?php require __DIR__ . '/inc/acta_documento.php'; ?>
     <form method="post" class="tarjeta">
       <input type="hidden" name="firma_data" id="firma_data">
-      <div class="rejilla" style="margin-bottom:12px">
-        <div class="campo"><label>Nombre completo</label><input name="firma_nombre" required value="<?= e($_POST['firma_nombre'] ?? $a['colaborador']) ?>"></div>
-        <div class="campo"><label>Cedula</label><input name="firma_cedula" required inputmode="numeric" value="<?= e($_POST['firma_cedula'] ?? $a['cedula']) ?>"></div>
-      </div>
+      <?php require __DIR__ . '/inc/firma_datos.php'; ?>
       <label style="color:var(--tenue)">Firma con el dedo</label>
       <div class="firma-caja"><canvas id="firma"></canvas><div class="guia"></div></div>
-      <label style="display:flex;gap:8px;align-items:flex-start;color:var(--texto);margin:12px 0">
-        <input type="checkbox" name="acepto" value="1" required style="margin-top:3px"> Revise el acta y estoy de acuerdo con su contenido</label>
+      <p class="tenue" style="margin:12px 0;font-size:13px">Al firmar confirmas que revisaste el acta y estás de acuerdo.</p>
       <p style="display:flex;gap:8px;justify-content:space-between;margin:0">
         <button type="button" class="btn btn-borde" data-borrar-firma>Borrar</button>
         <button type="submit" class="btn btn-primario">Firmar</button></p>

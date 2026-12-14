@@ -11,9 +11,7 @@ if ($id && !$a) { http_response_code(404); exit('No existe'); }
 
 if ($a && $a['estado'] === 'pendiente' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_csrf();
-    if (empty($_POST['acepto'])) {
-        $error = 'Falta marcar que revisó el acta';
-    } else {
+    {
         $error = firmar_acta($id, $_POST['firma_data'] ?? '', $_POST['firma_nombre'] ?? '', $_POST['firma_cedula'] ?? '', 'pantalla');
         if (!$error) {
             $_SESSION['copia_' . $id] = $GLOBALS['copia_firma'] ?? null;
@@ -108,14 +106,10 @@ $tipo_txt = fn($x) => !empty($x['prestamo']) ? 'Préstamo' : ($x['tipo'] === 'en
   <?php require __DIR__ . '/inc/acta_documento.php'; ?>
   <form method="post" class="tarjeta">
     <?= csrf_campo() ?><input type="hidden" name="firma_data" id="firma_data">
-    <div class="rejilla" style="margin-bottom:12px">
-      <div class="campo"><label>Nombre completo</label><input name="firma_nombre" required value="<?= e($_POST['firma_nombre'] ?? $a['colaborador']) ?>"></div>
-      <div class="campo"><label>Cédula</label><input name="firma_cedula" required inputmode="numeric" value="<?= e($_POST['firma_cedula'] ?? $a['cedula']) ?>"></div>
-    </div>
+    <?php require __DIR__ . '/inc/firma_datos.php'; ?>
     <label style="color:var(--tenue)">Firma con el dedo</label>
     <div class="firma-caja"><canvas id="firma"></canvas><div class="guia"></div></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--texto);margin:12px 0;text-transform:none;font-family:inherit;font-size:14px">
-      <input type="checkbox" name="acepto" value="1" required style="margin-top:3px"> Revisé el acta y estoy de acuerdo con su contenido</label>
+    <p class="tenue" style="margin:12px 0;font-size:13px">Al firmar confirmas que revisaste el acta y estás de acuerdo.</p>
     <p style="display:flex;gap:8px;justify-content:space-between;margin:0">
       <button type="button" class="btn btn-borde" data-borrar-firma>Borrar</button>
       <button type="submit" class="btn btn-primario">Firmar</button></p>

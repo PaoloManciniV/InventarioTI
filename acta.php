@@ -89,10 +89,7 @@ require __DIR__ . '/inc/header.php';
   <?= csrf_campo() ?><input type="hidden" name="accion" value="firmar"><input type="hidden" name="firma_data" id="firma_data">
   <h2>Firmar aqui con el dedo</h2>
   <p class="tenue" style="margin-top:-6px">Pasale el celular a <?= e($a['colaborador']) ?> para que revise el acta y firme</p>
-  <div class="rejilla" style="margin-bottom:12px">
-    <div class="campo"><label>Nombre completo</label><input name="firma_nombre" required value="<?= e($_POST['firma_nombre'] ?? $a['colaborador']) ?>"></div>
-    <div class="campo"><label>Cedula</label><input name="firma_cedula" required inputmode="numeric" value="<?= e($_POST['firma_cedula'] ?? $a['cedula']) ?>"></div>
-  </div>
+  <?php require __DIR__ . '/inc/firma_datos.php'; ?>
   <div class="firma-caja"><canvas id="firma"></canvas><div class="guia"></div></div>
   <p style="display:flex;gap:8px;justify-content:space-between">
     <button type="button" class="btn btn-borde" data-borrar-firma>Borrar</button>
