@@ -16,6 +16,9 @@ if (!$colab_id && $pre && $tipo === 'devolucion') {
     $colab_id = (int)db()->query('SELECT colaborador_id FROM items WHERE id = ' . (int)$pre[0])->fetchColumn();
 }
 
+// lo que se puede prestar (las tablets de bodega tambien)
+$prestables = array_values(array_unique(array_merge(categorias_prestables(), ['Tablet'])));
+
 $colab = null;
 if ($colab_id) {
     $st = db()->prepare('SELECT * FROM colaboradores WHERE id = ?');
@@ -76,8 +79,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             WHERE i.id IN (' . implode(',', array_fill(0, count($sel), '?')) . ')');
         $st->execute($sel);
         foreach ($st->fetchAll() as $r) {
-            if ($r['estado'] !== 'disponible' || $r['colaborador_id'] || $r['prestado_a']) { $error = $r['etiqueta'] . ' ya no está disponible'; break; }
-            if (!empty($_POST['prestamo']) && !in_array($r['categoria'], categorias_prestables(), true)) { $error = $r['etiqueta'] . ' no se presta (' . $r['categoria'] . ')'; break; }
+            if ($r['estado'] !== 'disponible') { $error = $r['etiqueta'] . ' ya no está disponible'; break; }
+            if (!empty($_POST['prestamo']) && !in_array($r['categoria'], $prestables, true)) { $error = $r['etiqueta'] . ' no se presta (' . $r['categoria'] . ')'; break; }
         }
     }
     elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) $error = 'Fecha invalida';
@@ -153,8 +156,7 @@ if ($tipo === 'entrega') {
     $fijas = implode(',', array_map(fn($c) => db()->quote($c), categorias_fijas()));
     $sql = "SELECT i.*, c.nombre categoria, col.nombre responsable FROM items i LEFT JOIN categorias c ON c.id = i.categoria_id
         LEFT JOIN colaboradores col ON col.id = i.colaborador_id WHERE "
-        . ($historica ? "i.estado <> 'baja'" : "i.estado = 'disponible' AND i.colaborador_id IS NULL AND i.prestado_a IS NULL
-            AND COALESCE(c.nombre, '') NOT IN ($fijas)") . ' ORDER BY i.etiqueta';
+        . ($historica ? "i.estado <> 'baja'" : "i.estado = 'disponible' AND COALESCE(c.nombre, '') NOT IN ($fijas)") . ' ORDER BY i.etiqueta';
     $candidatos = db()->query($sql)->fetchAll();
 } else {
     $candidatos = [];
@@ -201,13 +203,13 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
         <small><?= $tipo === 'entrega' && !$historica ? '¿No está? Escribe el nombre completo y dale "+ Agregar"' : '<a href="colaborador.php" target="_blank">+ Nueva ficha</a> (luego recarga)' ?></small></div>
       <?php if ($colab && !$historica): ?>
       <div class="campo"><label>Cédula</label><input name="c_cedula" inputmode="numeric" value="<?= e($_POST['c_cedula'] ?? $colab['cedula']) ?>" placeholder="Para que solo tenga que firmar"></div>
-      <div class="campo"><label>Correo (le llega el link para firmar)</label><input name="c_email" type="email" value="<?= e($_POST['c_email'] ?? $colab['email']) ?>"></div>
+      <div class="campo"><label>Correo (opcional)</label><input name="c_email" type="email" value="<?= e($_POST['c_email'] ?? $colab['email']) ?>"></div>
       <?php endif; ?>
       <?php if ($tipo === 'entrega' && !$historica): ?>
       <div class="campo ancho" id="persona-nueva" hidden>
         <div class="rejilla" style="padding:12px;border:1px dashed var(--borde);border-radius:6px">
           <div class="campo"><label>Cédula</label><input name="p_cedula" inputmode="numeric" value="<?= e($_POST['p_cedula'] ?? '') ?>"></div>
-          <div class="campo"><label>Correo (le llega el acta para firmar)</label><input name="p_email" type="email" value="<?= e($_POST['p_email'] ?? '') ?>"></div>
+          <div class="campo"><label>Correo (opcional)</label><input name="p_email" type="email" value="<?= e($_POST['p_email'] ?? '') ?>"></div>
           <div class="campo"><label>Área</label><input name="p_area" placeholder="Ej. Comercial" value="<?= e($_POST['p_area'] ?? '') ?>"></div>
           <div class="campo"><label>Cargo</label><input name="p_cargo" value="<?= e($_POST['p_cargo'] ?? '') ?>"></div>
           <div class="campo"><label>Celular</label><input name="p_tel" inputmode="tel" value="<?= e($_POST['p_tel'] ?? '') ?>"></div>
@@ -223,7 +225,7 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
       <?php endif; ?>
       <?php if ($tipo === 'entrega'): ?>
       <div class="campo ancho"><label style="display:flex;gap:8px;align-items:center;color:var(--texto);text-transform:none;font-family:inherit;font-size:13.5px">
-        <input type="checkbox" name="prestamo" value="1" <?= !empty($_POST['prestamo']) ? 'checked' : '' ?>> Es un préstamo (el dueño sigue siendo Sistemas, el colaborador solo lo tiene prestado)</label></div>
+        <input type="checkbox" name="prestamo" value="1" style="width:auto;flex:none;margin:0" <?= !empty($_POST['prestamo']) ? 'checked' : '' ?>> Es un préstamo (el dueño sigue siendo Sistemas, el colaborador solo lo tiene prestado)</label></div>
       <?php endif; ?>
       <div class="campo ancho"><label>Observaciones</label><textarea name="observaciones" placeholder="Ej. se entrega con cargador y maletin"><?= e($_POST['observaciones'] ?? '') ?></textarea></div>
     </div>
@@ -234,13 +236,13 @@ $qs = fn($c) => '?' . http_build_query(array_merge(['tipo' => $tipo, 'colab' => 
       <input type="search" id="filtro-items" placeholder="Filtrar por etiqueta, serial, nombre..." style="min-width:260px"></div>
     <?php if ($tipo === 'devolucion' && !$colab): ?><div class="tenue">Selecciona primero quien devuelve</div>
     <?php elseif (!$candidatos): ?><div class="tenue"><?= $tipo === 'entrega' ? 'No hay items disponibles.' : 'No tiene items a su nombre.' ?> Puedes agregar elementos abajo.</div>
-    <?php elseif ($tipo === 'entrega' && !$historica): ?><p class="tenue" id="aviso-prestamo" style="margin-top:-4px;display:none">En préstamo solo salen portátiles, periféricos, red y video beam disponibles. Lo que agregues a mano (adaptador, mouse, cable…) se crea solo en el inventario como RED-xxx o PER-xxx y queda prestado.</p>
+    <?php elseif ($tipo === 'entrega' && !$historica): ?><p class="tenue" id="aviso-prestamo" style="margin-top:-4px;display:none">En préstamo solo salen portátiles, tablets, periféricos, red y video beam disponibles. Lo que agregues a mano (adaptador, mouse, cable…) se crea solo en el inventario como RED-xxx o PER-xxx y queda prestado.</p>
     <?php endif; ?>
     <?php if ($candidatos && !($tipo === 'devolucion' && !$colab)): ?>
     <div class="tabla-envoltura" style="max-height:420px;overflow:auto">
     <table class="tabla" id="tabla-items"><thead><tr><th></th><th>Etiqueta</th><th>Item</th><th>Serial</th><th><?= $historica ? 'Hoy' : 'Categoria' ?></th><th>Condicion</th></tr></thead><tbody>
     <?php foreach ($candidatos as $i): $m = in_array((int)$i['id'], $marcados, true); ?>
-      <tr data-prestable="<?= in_array($i['categoria'], categorias_prestables(), true) ? 1 : 0 ?>" data-texto="<?= e(mb_strtolower($i['etiqueta'] . ' ' . $i['nombre'] . ' ' . $i['serial'] . ' ' . $i['marca'] . ' ' . $i['modelo'])) ?>" <?= $m ? 'style="background:var(--acento-suave)"' : '' ?>>
+      <tr data-prestable="<?= in_array($i['categoria'], $prestables, true) ? 1 : 0 ?>" data-texto="<?= e(mb_strtolower($i['etiqueta'] . ' ' . $i['nombre'] . ' ' . $i['serial'] . ' ' . $i['marca'] . ' ' . $i['modelo'])) ?>" <?= $m ? 'style="background:var(--acento-suave)"' : '' ?>>
         <td><input type="checkbox" name="item[]" value="<?= $i['id'] ?>" <?= $m ? 'checked' : '' ?>></td>
         <td class="mono"><?= e($i['etiqueta']) ?></td>
         <td><b><?= e($i['nombre']) ?></b><small><?= e(trim($i['marca'] . ' ' . $i['modelo'])) ?></small></td>
