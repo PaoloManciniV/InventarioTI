@@ -55,7 +55,7 @@ if ($instalado && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         . '<div style="font-family:Consolas,monospace;font-size:34px;font-weight:bold;letter-spacing:8px;text-align:center;background:#f6f6f6;border:1px solid #e3e3e3;padding:14px;margin:12px 0">' . $codigo . '</div>'
                         . '<p>Vence en <b>' . MINUTOS_CODIGO . ' minutos</b> y sirve una sola vez.</p>'
                         . '<p style="color:#777;font-size:13px">Si no fuiste tú, ignora este correo: tu clave no cambia. Pedido desde la IP ' . e($ip) . ' el ' . date('d/m/Y g:i a') . '.</p></div></div>';
-                    enviar_correo($u['email'], $u['nombre'], 'Tu código para cambiar la clave: ' . $codigo, $html);
+                    enviar_correo($u['email'], $u['nombre'], 'Tu código para cambiar la clave: ' . $codigo, $html, [], false);
                 }
             } else {
                 usleep(400000); // mismo tiempo de respuesta exista o no

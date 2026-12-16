@@ -626,7 +626,7 @@ function proveedor_correo() {
 
 function correo_configurado() { return proveedor_correo() !== 'none'; }
 
-function enviar_smtp($para, $nombre, $asunto, $html, $imagenes = []) {
+function enviar_smtp($para, $nombre, $asunto, $html, $imagenes = [], $cc = []) {
     $r = ruta_phpmailer();
     require_once $r . '/Exception.php';
     require_once $r . '/PHPMailer.php';
@@ -649,6 +649,7 @@ function enviar_smtp($para, $nombre, $asunto, $html, $imagenes = []) {
         $m->setFrom(env('MAIL_USER'), env('MAIL_FROM_NAME', 'Sistemas Agro-Costa'));
         $m->addReplyTo(env('MAIL_REPLY', 'sistemas@agro-costa.com'), 'Sistemas Agro-Costa');
         foreach ((array)$para as $k => $p) $m->addAddress($p, $k === 0 ? $nombre : '');
+        foreach ((array)$cc as $p) $m->addCC($p);
         // imagenes dentro del correo como la firma
         foreach ($imagenes as $cid => $ruta) if (is_file($ruta)) $m->addEmbeddedImage($ruta, $cid);
         $m->isHTML(true);
@@ -664,28 +665,42 @@ function enviar_smtp($para, $nombre, $asunto, $html, $imagenes = []) {
     }
 }
 
-function enviar_correo($para, $nombre, $asunto, $html, $imagenes = []) {
+// el equipo de sistemas va copiado en todos los correos (MAIL_EQUIPO en el .env, o los usuarios admin activos)
+function correos_equipo() {
+    static $l = null;
+    if ($l !== null) return $l;
+    $l = array_values(array_filter(array_map('trim', explode(',', (string)env('MAIL_EQUIPO', '')))));
+    if (!$l) { try { $l = db()->query("SELECT email FROM usuarios WHERE activo = 1 AND rol = 'admin' AND email <> ''")->fetchAll(PDO::FETCH_COLUMN); } catch (Throwable $e) { $l = []; } }
+    return $l = array_values(array_filter($l, fn($c) => filter_var($c, FILTER_VALIDATE_EMAIL)));
+}
+
+// $copia_equipo = false solo para lo personal (el codigo para cambiar la clave)
+function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_equipo = true) {
     $GLOBALS['correo_error'] = '';
     // uno o varios correos separados por coma
     $lista = array_values(array_filter(array_map('trim', is_array($para) ? $para : explode(',', (string)$para))));
     foreach ($lista as $p) if (!filter_var($p, FILTER_VALIDATE_EMAIL)) { $GLOBALS['correo_error'] = 'el correo ' . $p . ' no es valido'; return false; }
     if (!$lista) { $GLOBALS['correo_error'] = 'no hay a quien enviar'; return false; }
+    $ya = array_map('strtolower', $lista);
+    $cc = $copia_equipo ? array_values(array_filter(correos_equipo(), fn($c) => !in_array(strtolower($c), $ya, true))) : [];
     $prov = proveedor_correo();
     if ($prov === 'none') { $GLOBALS['correo_error'] = 'no se encontro el smtp (private/.env de empleados) ni PHPMailer en /empleados'; return false; }
-    if ($prov === 'smtp') return enviar_smtp($lista, $nombre, $asunto, $html, $imagenes);
+    if ($prov === 'smtp') return enviar_smtp($lista, $nombre, $asunto, $html, $imagenes, $cc);
     $para = $lista[0];
     $from = env('MAIL_FROM', 'sistemas@agro-costa.com');
     $from_nombre = env('MAIL_FROM_NAME', 'Sistemas Agro-Costa');
     if ($prov === 'resend') {
         $url = 'https://api.resend.com/emails';
         $hdr = ['Authorization: Bearer ' . env('MAIL_API_KEY'), 'Content-Type: application/json'];
-        $body = ['from' => "$from_nombre <$from>", 'to' => [$para], 'subject' => $asunto, 'html' => $html];
+        $body = ['from' => "$from_nombre <$from>", 'to' => $lista, 'subject' => $asunto, 'html' => $html];
+        if ($cc) $body['cc'] = $cc;
     } elseif ($prov === 'zeptomail') {
         $url = 'https://api.zeptomail.com/v1.1/email';
         $hdr = ['Authorization: ' . env('MAIL_API_KEY'), 'Content-Type: application/json', 'Accept: application/json'];
         $body = ['from' => ['address' => $from, 'name' => $from_nombre],
-            'to' => [['email_address' => ['address' => $para, 'name' => $nombre]]],
+            'to' => array_map(fn($c, $k) => ['email_address' => ['address' => $c, 'name' => $k === 0 ? $nombre : '']], $lista, array_keys($lista)),
             'subject' => $asunto, 'htmlbody' => $html];
+        if ($cc) $body['cc'] = array_map(fn($c) => ['email_address' => ['address' => $c]], $cc);
     } else {
         return false;
     }
