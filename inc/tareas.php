@@ -76,8 +76,11 @@ function vence_texto($t) {
     $hoy = strtotime('today');
     $dia = strtotime(date('Y-m-d', $ts));
     $dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    // de varios dias: "lun 15/12 → vie 19/12"
+    $desde = '';
+    if (!empty($t['inicia']) && $t['inicia'] < date('Y-m-d', $ts)) { $i = strtotime($t['inicia']); $desde = $dias[(int)date('w', $i)] . ' ' . date('d/m', $i) . ' → '; }
     $txt = $dia === $hoy ? 'Hoy' : ($dia === $hoy + 86400 ? 'Mañana' : ($dia === $hoy - 86400 ? 'Ayer' : $dias[(int)date('w', $ts)] . ' ' . date('d/m', $ts) . (date('Y', $ts) !== date('Y') ? '/' . date('Y', $ts) : '')));
-    return $txt . ($t['con_hora'] ? ' ' . date('g:i a', $ts) : '');
+    return $desde . $txt . ($t['con_hora'] ? ' ' . date('g:i a', $ts) : '');
 }
 
 // vencida: con hora, si ya paso la hora; sin hora, si ya paso el dia

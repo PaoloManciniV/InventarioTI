@@ -30,6 +30,21 @@ function leer_vence() {
     return [$f . ' 23:59:00', 0];
 }
 
+// desde cuando (opcional): la tarea va de un dia a otro, la entrega es el ultimo dia
+function tareas_con_inicio() {
+    static $ok = null;
+    if ($ok === null) { try { db()->query('SELECT inicia FROM tareas LIMIT 1'); $ok = true; } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+function leer_inicio($vence) {
+    $d = $_POST['desde'] ?? '';
+    if (!tareas_con_inicio() || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) return null;
+    if (!$vence) volver('Si pones desde cuándo, pon también la fecha de entrega', 'error');
+    $v = substr($vence, 0, 10);
+    if ($d > $v) volver('El “desde” tiene que ser antes de la entrega', 'error');
+    return $d === $v ? null : $d;
+}
+
 function leer_para($miembros, $yo) {
     $p = $_POST['para'] ?? 'yo';
     if ($p === 'yo') return [$yo, 1];
@@ -190,9 +205,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$tipo, $titulo_t, $obs, $col, $item] = leer_tipo_y_relacion();
         [$para_id, $privada] = leer_para($miembros, $yo);
         [$vence, $con_hora] = leer_vence();
+        $inicia = leer_inicio($vence);
         db()->prepare('INSERT INTO tareas (tipo_id, titulo, detalle, colaborador_id, item_id, creado_por, para_id, privada, vence, con_hora, prioridad) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$tipo['id'], $titulo_t, $obs, $col, $item, $yo, $para_id, $privada, $vence, $con_hora, ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal']);
         $id = (int)db()->lastInsertId();
+        if ($inicia) db()->prepare('UPDATE tareas SET inicia = ? WHERE id = ?')->execute([$inicia, $id]);
         nota_tarea($id, 'Creó la tarea' . ($privada ? '' : ($para_id === null ? ' para todo el grupo' : ' para ' . $miembros[$para_id]['nombre'])));
         if (!$privada) avisar_tarea($id, 'nueva', array_diff(involucrados_tarea(tarea($id)), [$yo]));
         volver(null, 'ok', '#t' . $id);
@@ -246,6 +263,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($acc === 'editar') {
         [$vence, $con_hora] = leer_vence();
+        $inicia = leer_inicio($vence);
         $antes_vence = $t['vence'] ? vence_texto($t) . ' (' . fecha_corta($t['vence']) . ')' : 'sin fecha';
         $cambio_fecha = $vence !== $t['vence'] || (int)$con_hora !== (int)$t['con_hora'];
         if ($soy_creador) {
@@ -257,6 +275,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // a quien se la pusieron (o el grupo) solo mueve la fecha de entrega
             $nuevo = ['vence' => $vence, 'con_hora' => $con_hora];
         }
+        if (tareas_con_inicio()) $nuevo['inicia'] = $inicia;
         $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($nuevo)));
         db()->prepare("UPDATE tareas SET $sets" . ($cambio_fecha ? ', aviso_vencida = NULL' : '') . ', actualizado = NOW() WHERE id = ?')
             ->execute([...array_values($nuevo), $t['id']]);
@@ -417,10 +436,13 @@ require __DIR__ . '/inc/header.php';
   <div class="tn-fila">
     <input name="que" class="tn-tipo" list="lista-que" required maxlength="200" placeholder="¿Qué hay que hacer? Escribe y escoge una sugerencia, o deja lo que escribiste">
     <select name="para" title="Para quién"><?= opciones_para('yo', $miembros, $yo) ?></select>
-    <input type="date" name="fecha" title="Fecha de entrega" value="<?= date('Y-m-d') ?>">
-    <input type="time" name="hora" title="Hora de entrega (opcional)">
     <label class="tn-alta" title="Prioridad alta"><input type="checkbox" name="prioridad" value="alta"> Alta</label>
     <button class="btn btn-primario">Agregar</button>
+  </div>
+  <div class="tn-fila" style="margin-top:8px;align-items:center">
+    <?php if (tareas_con_inicio()): ?><label class="tn-alta" style="cursor:default">Desde <small>(opcional)</small> <input type="date" name="desde" title="Si es de varios días: día en que empieza" style="width:auto"></label><?php endif; ?>
+    <label class="tn-alta" style="cursor:default">Entrega <input type="date" name="fecha" title="Fecha de entrega" value="<?= date('Y-m-d') ?>" style="width:auto"></label>
+    <label class="tn-alta" style="cursor:default">Hora de entrega <small>(opcional)</small> <input type="time" name="hora" style="width:auto"></label>
   </div>
   <div class="tn-fila" style="margin-top:8px">
     <input name="detalle" class="tn-obs" maxlength="4000" placeholder="Observación (opcional): qué pasa, a quién, dónde…">
@@ -621,8 +643,9 @@ require __DIR__ . '/inc/header.php';
     <div class="campo"><label>Para</label><select name="para"><?= opciones_para($pv, $miembros, $yo) ?></select></div>
     <div class="campo"><label>Prioridad</label><select name="prioridad"><option value="normal">Normal</option><option value="alta"<?= $editar['prioridad'] === 'alta' ? ' selected' : '' ?>>Alta</option></select></div>
     <?php endif; ?>
+    <?php if (tareas_con_inicio()): ?><div class="campo"><label>Desde (opcional, si es de varios días)</label><input type="date" name="desde" value="<?= e($editar['inicia'] ?? '') ?>"></div><?php endif; ?>
     <div class="campo"><label>Fecha de entrega</label><input type="date" name="fecha" value="<?= $editar['vence'] ? date('Y-m-d', strtotime($editar['vence'])) : '' ?>"></div>
-    <div class="campo"><label>Hora (opcional)</label><input type="time" name="hora" value="<?= $editar['vence'] && $editar['con_hora'] ? date('H:i', strtotime($editar['vence'])) : '' ?>"></div>
+    <div class="campo"><label>Hora de entrega (opcional)</label><input type="time" name="hora" value="<?= $editar['vence'] && $editar['con_hora'] ? date('H:i', strtotime($editar['vence'])) : '' ?>"></div>
   </div>
   <p style="margin-bottom:0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primario">Guardar</button> <a class="btn btn-borde" href="tareas.php?vista=<?= e($vista) ?>&amp;ver=<?= $editar['id'] ?>">Cancelar</a>
   <?php if ($es_mia): ?><button class="btn btn-borde" style="margin-left:auto;color:var(--rojo)" name="accion" value="borrar" formnovalidate onclick="return confirm('¿Borrar esta tarea y sus notas?')">Borrar</button><?php endif; ?></p>
