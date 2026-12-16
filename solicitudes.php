@@ -145,7 +145,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $permitidos = ['pendiente', 'en_compra', 'recibida', 'cancelada'];
         if (!in_array($nuevo, $permitidos, true)) ir_sol('Escoge el estado', 'error', $s['id']);
         if (in_array($s['estado'], ['por_aprobar', 'rechazada'], true) && $nuevo !== 'cancelada') ir_sol('Primero tiene que estar aprobada', 'error', $s['id']);
-        if ($nuevo !== 'cancelada' && $s['estado'] === 'aprobada' && !$s['impreso_en']) ir_sol('Primero imprime el formato', 'error', $s['id']);
+        // si ya llego, se cierra aunque no se haya impreso el formato
+        if (!in_array($nuevo, ['cancelada', 'recibida'], true) && $s['estado'] === 'aprobada' && !$s['impreso_en']) ir_sol('Primero imprime el formato', 'error', $s['id']);
         $nota = trim($_POST['nota'] ?? '');
         $costo = trim(str_replace(['$', '.', ' '], '', $_POST['costo'] ?? ''));
         $costo = $costo === '' ? $s['costo_total'] : (float)str_replace(',', '.', $costo);
@@ -333,7 +334,10 @@ require __DIR__ . '/inc/header.php';
       <tr><td><a href="?ver=<?= $s['id'] ?>" class="mono"><b><?= codigo_solicitud($s) ?></b></a><?= $s['urgencia'] === 'urgente' ? ' <span class="chip chip-danado">Urgente</span>' : '' ?><small><?= fecha_corta($s['fecha']) ?> · <?= e($tipos[$s['tipo_compra']] ?? '') ?></small></td>
         <td><?= e($s['resumen']) ?><?= $s['trabajo_realizado'] ? '<small>' . e(mb_strimwidth($s['trabajo_realizado'], 0, 90, '…')) . '</small>' : '' ?></td>
         <td><small style="margin:0">Radicó: <?= e(explode(' ', (string)$s['solicitante'])[0]) ?></small><?= $s['aprobador'] ? '<small style="margin:0">' . ($s['estado'] === 'rechazada' ? 'Rechazó' : 'Aprobó') . ': ' . e(explode(' ', (string)$s['aprobador'])[0]) . '</small>' : '' ?></td>
-        <td><span class="chip <?= $est[$s['estado']][1] ?>"><?= e($est[$s['estado']][0]) ?></span><?= $s['estado'] === 'aprobada' ? '<small>' . ($s['impreso_en'] ? 'Impresa, falta entregar' : 'Falta imprimir') . '</small>' : '' ?><?= $s['costo_total'] !== null ? '<small>' . pesos_sol($s['costo_total']) . '</small>' : '' ?></td>
+        <td><span class="chip <?= $est[$s['estado']][1] ?>"><?= e($est[$s['estado']][0]) ?></span><?= $s['estado'] === 'aprobada' ? '<small>' . ($s['impreso_en'] ? 'Impresa, falta entregar' : 'Falta imprimir') . '</small>' : '' ?><?= $s['estado'] === 'recibida' && $s['fecha_recibida'] ? '<small>Llegó el ' . fecha_corta($s['fecha_recibida']) . '</small>' : '' ?><?= $s['costo_total'] !== null ? '<small>' . pesos_sol($s['costo_total']) . '</small>' : '' ?>
+          <?php if (in_array($s['estado'], ['aprobada', 'pendiente', 'en_compra'], true)): ?>
+          <form method="post" style="margin-top:6px" onsubmit="return confirm('¿Marcar <?= codigo_solicitud($s) ?> como recibida hoy? Queda cerrada.')"><?= csrf_campo() ?><input type="hidden" name="accion" value="estado"><input type="hidden" name="id" value="<?= $s['id'] ?>"><input type="hidden" name="estado" value="recibida"><input type="hidden" name="fecha_recibida" value="<?= date('Y-m-d') ?>"><button class="btn btn-borde btn-sm">✓ Ya llegó</button></form>
+          <?php endif; ?></td>
         <td class="mono" style="text-align:right;<?= $abierta && $d >= (int)env('SOLICITUDES_DIAS_ALERTA', 8) ? 'color:var(--rojo);font-weight:700' : '' ?>"><?= $d ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
@@ -475,7 +479,7 @@ require __DIR__ . '/inc/header.php';
     <?php if (puede_editar_sol($ver)): ?><a class="btn btn-borde btn-sm" href="?editar=<?= $ver['id'] ?>"><?= $ver['estado'] === 'rechazada' ? 'Corregir y volver a enviar' : 'Editar' ?></a><?php endif; ?>
   </p>
 
-  <?php if (!in_array($ver['estado'], ['por_aprobar', 'rechazada'], true) && ($ver['estado'] !== 'aprobada' || $ver['impreso_en'])): ?>
+  <?php if (!in_array($ver['estado'], ['por_aprobar', 'rechazada'], true)): ?>
   <h3 class="caso-sub">Seguimiento</h3>
   <form method="post" enctype="multipart/form-data" class="sol-estado"><?= csrf_campo() ?><input type="hidden" name="accion" value="estado"><input type="hidden" name="id" value="<?= $ver['id'] ?>">
     <div class="rejilla">
