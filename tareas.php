@@ -45,6 +45,16 @@ function leer_inicio($vence) {
     return $d === $v ? null : $d;
 }
 
+// "y tambien": segundo encargado (puede ser uno mismo)
+function leer_con($miembros, $yo, $para_id, $privada) {
+    $c = (int)($_POST['con'] ?? 0);
+    if (!tareas_con_companero() || !$c || !isset($miembros[$c])) return [$para_id, $privada, null];
+    if ($para_id === null && !$privada) return [null, 0, null];        // del grupo: ya es de todos
+    if ($privada) { $para_id = $yo; $privada = 0; }                    // "solo yo" + otro = de los dos
+    if ($c === (int)$para_id) return [$para_id, $privada, null];
+    return [$para_id, $privada, $c];
+}
+
 function leer_para($miembros, $yo) {
     $p = $_POST['para'] ?? 'yo';
     if ($p === 'yo') return [$yo, 1];
@@ -204,13 +214,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($acc === 'crear') {
         [$tipo, $titulo_t, $obs, $col, $item] = leer_tipo_y_relacion();
         [$para_id, $privada] = leer_para($miembros, $yo);
+        [$para_id, $privada, $con_id] = leer_con($miembros, $yo, $para_id, $privada);
         [$vence, $con_hora] = leer_vence();
         $inicia = leer_inicio($vence);
         db()->prepare('INSERT INTO tareas (tipo_id, titulo, detalle, colaborador_id, item_id, creado_por, para_id, privada, vence, con_hora, prioridad) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$tipo['id'], $titulo_t, $obs, $col, $item, $yo, $para_id, $privada, $vence, $con_hora, ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal']);
         $id = (int)db()->lastInsertId();
         if ($inicia) db()->prepare('UPDATE tareas SET inicia = ? WHERE id = ?')->execute([$inicia, $id]);
-        nota_tarea($id, 'Creó la tarea' . ($privada ? '' : ($para_id === null ? ' para todo el grupo' : ' para ' . $miembros[$para_id]['nombre'])));
+        if ($con_id) db()->prepare('UPDATE tareas SET con_id = ? WHERE id = ?')->execute([$con_id, $id]);
+        nota_tarea($id, 'Creó la tarea' . ($privada ? '' : ($para_id === null ? ' para todo el grupo' : ' para ' . $miembros[$para_id]['nombre'] . ($con_id ? ' y ' . $miembros[$con_id]['nombre'] : ''))));
         if (!$privada) avisar_tarea($id, 'nueva', array_diff(involucrados_tarea(tarea($id)), [$yo]));
         volver(null, 'ok', '#t' . $id);
     }
@@ -269,8 +281,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($soy_creador) {
             [$tipo, $titulo_t, $obs, $col, $item] = leer_tipo_y_relacion();
             [$para_id, $privada] = leer_para($miembros, $yo);
+            [$para_id, $privada, $con_id] = leer_con($miembros, $yo, $para_id, $privada);
             $nuevo = ['tipo_id' => $tipo['id'], 'titulo' => $titulo_t, 'detalle' => $obs, 'colaborador_id' => $col, 'item_id' => $item,
                 'para_id' => $para_id, 'privada' => $privada, 'vence' => $vence, 'con_hora' => $con_hora, 'prioridad' => ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal'];
+            if (tareas_con_companero()) $nuevo['con_id'] = $con_id;
         } else {
             // a quien se la pusieron (o el grupo) solo mueve la fecha de entrega
             $nuevo = ['vence' => $vence, 'con_hora' => $con_hora];
@@ -292,7 +306,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($acc === 'recordar') {
         if ($t['privada'] || $t['hecha']) volver('No hay a quién recordarle', 'error');
         if ($t['ultimo_recordatorio'] && strtotime($t['ultimo_recordatorio']) > time() - 3600) volver('Ya se le recordó hace menos de una hora', 'error', '#t' . $t['id']);
-        $a = array_diff($t['para_id'] === null ? involucrados_tarea($t) : [(int)$t['para_id']], [$yo]);
+        $a = array_diff($t['para_id'] === null ? involucrados_tarea($t) : array_filter([(int)$t['para_id'], (int)($t['con_id'] ?? 0)]), [$yo]);
         if (!$a) volver('La tarea es tuya: no hay a quién recordarle', 'error', '#t' . $t['id']);
         db()->prepare('UPDATE tareas SET ultimo_recordatorio = NOW() WHERE id = ?')->execute([$t['id']]);
         nota_tarea($t['id'], 'Mandó un recordatorio por correo');
@@ -384,6 +398,11 @@ $abrir = function ($k) use ($yo) {
 $editar = $abrir('editar');
 $verla = $abrir('ver');
 
+function opciones_con($sel, $miembros) {
+    $h = '<option value="">y también… (opcional)</option>';
+    foreach ($miembros as $id => $m) $h .= '<option value="' . $id . '"' . ((int)$sel === (int)$id ? ' selected' : '') . '>y ' . e($m['nombre']) . '</option>';
+    return $h;
+}
 function opciones_para($sel_val, $miembros, $yo, $con_yo = true) {
     $h = ($con_yo ? '<option value="yo"' . ($sel_val === 'yo' ? ' selected' : '') . '>Solo yo (privada)</option>' : '')
         . '<option value="grupo"' . ($sel_val === 'grupo' ? ' selected' : '') . '>Todo el grupo</option><optgroup label="Asignar a">';
@@ -436,6 +455,7 @@ require __DIR__ . '/inc/header.php';
   <div class="tn-fila">
     <input name="que" class="tn-tipo" list="lista-que" required maxlength="200" placeholder="¿Qué hay que hacer? Escribe y escoge una sugerencia, o deja lo que escribiste">
     <select name="para" title="Para quién"><?= opciones_para('yo', $miembros, $yo) ?></select>
+    <?php if (tareas_con_companero()): ?><select name="con" title="Si es de dos personas: el segundo encargado (puedes ser tú)" style="flex:0 1 190px"><?= opciones_con(0, $miembros) ?></select><?php endif; ?>
     <label class="tn-alta" title="Prioridad alta"><input type="checkbox" name="prioridad" value="alta"> Alta</label>
     <button class="btn btn-primario">Agregar</button>
   </div>
@@ -542,6 +562,7 @@ require __DIR__ . '/inc/header.php';
             <?php if ($t['categoria'] && stripos((string)$t['tipo_nombre'], 'otra') !== 0): ?><span class="tm"><?= e($t['categoria']) ?></span><?php endif; ?>
             <?php if ($tipo === 'propia'): ?><span class="tm">Solo yo</span>
             <?php elseif ($tipo === 'grupal'): ?><span class="tm tm-grupo">Del grupo · sin tomar</span>
+            <?php elseif (!empty($t['con_id'])): ?><span class="tm tm-para">Para <?= e($t['para']) ?></span>
             <?php elseif ((int)$t['creado_por'] === $yo && (int)$t['para_id'] !== $yo): ?><span class="tm tm-para">Para <?= e($t['para']) ?></span>
             <?php elseif ((int)$t['para_id'] === $yo && (int)$t['creado_por'] !== $yo): ?><span class="tm tm-de">De <?= e($t['creador']) ?></span>
             <?php elseif ((int)$t['para_id'] === $yo): ?><span class="tm tm-de">A mi cargo</span>
@@ -641,6 +662,7 @@ require __DIR__ . '/inc/header.php';
     <div class="campo" style="grid-column:1/-1"><label>Observación</label><textarea name="detalle" rows="3"><?= e($editar['detalle']) ?></textarea></div>
     <?= campos_relacion($colabs, $editar['colaborador_id'], $editar['item_etiqueta'] ?? '') ?>
     <div class="campo"><label>Para</label><select name="para"><?= opciones_para($pv, $miembros, $yo) ?></select></div>
+    <?php if (tareas_con_companero()): ?><div class="campo"><label>Y también (opcional)</label><select name="con"><?= opciones_con($editar['con_id'] ?? 0, $miembros) ?></select></div><?php endif; ?>
     <div class="campo"><label>Prioridad</label><select name="prioridad"><option value="normal">Normal</option><option value="alta"<?= $editar['prioridad'] === 'alta' ? ' selected' : '' ?>>Alta</option></select></div>
     <?php endif; ?>
     <?php if (tareas_con_inicio()): ?><div class="campo"><label>Desde (opcional, si es de varios días)</label><input type="date" name="desde" value="<?= e($editar['inicia'] ?? '') ?>"></div><?php endif; ?>

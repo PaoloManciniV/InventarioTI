@@ -12,12 +12,21 @@ function miembros_tareas() {
 }
 
 // lo que se pide en cada consulta de tareas: quien, para quien, categoria, persona y equipo relacionados, y cuantas notas tiene
+// segundo encargado (con_id): una tarea puede ser de dos personas
+function tareas_con_companero() {
+    static $ok = null;
+    if ($ok === null) { try { db()->query('SELECT con_id FROM tareas LIMIT 1'); $ok = true; } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+
 function sql_tareas() {
-    return 'SELECT t.*, c.nombre creador, p.nombre para, h.nombre hecha_nombre, tt.categoria, tt.nombre tipo_nombre,
+    $dos = tareas_con_companero();
+    return 'SELECT t.*, c.nombre creador, ' . ($dos ? "CONCAT_WS(' y ', p.nombre, pc.nombre) para, pc.nombre con_nombre" : 'p.nombre para') . ', h.nombre hecha_nombre, tt.categoria, tt.nombre tipo_nombre,
         col.nombre colaborador, i.etiqueta item_etiqueta, i.nombre item_nombre,
         (SELECT COUNT(*) FROM tareas_notas n WHERE n.tarea_id = t.id AND n.tipo <> \'evento\') notas
         FROM tareas t
-        LEFT JOIN usuarios c ON c.id = t.creado_por LEFT JOIN usuarios p ON p.id = t.para_id LEFT JOIN usuarios h ON h.id = t.hecha_por
+        LEFT JOIN usuarios c ON c.id = t.creado_por LEFT JOIN usuarios p ON p.id = t.para_id LEFT JOIN usuarios h ON h.id = t.hecha_por'
+        . ($dos ? ' LEFT JOIN usuarios pc ON pc.id = t.con_id' : '') . '
         LEFT JOIN tareas_tipos tt ON tt.id = t.tipo_id LEFT JOIN colaboradores col ON col.id = t.colaborador_id LEFT JOIN items i ON i.id = t.item_id';
 }
 
@@ -49,7 +58,7 @@ function notas_tarea($tarea_id) {
 // quien puede trabajarla: marcar hecha, mover la fecha, escribir notas, transferir
 function trabaja_tarea($t, $uid) {
     if ($t['privada']) return (int)$t['creado_por'] === (int)$uid;
-    return (int)$t['creado_por'] === (int)$uid || (int)$t['para_id'] === (int)$uid || $t['para_id'] === null;
+    return (int)$t['creado_por'] === (int)$uid || (int)$t['para_id'] === (int)$uid || $t['para_id'] === null || (int)($t['con_id'] ?? 0) === (int)$uid;
 }
 
 // quien la puede ver
@@ -61,7 +70,7 @@ function ve_tarea($t, $uid) {
 function involucrados_tarea($t) {
     if ($t['privada']) return [(int)$t['creado_por']];
     if ($t['para_id'] === null) return array_keys(miembros_tareas());
-    return array_values(array_unique([(int)$t['creado_por'], (int)$t['para_id']]));
+    return array_values(array_unique(array_filter([(int)$t['creado_por'], (int)$t['para_id'], (int)($t['con_id'] ?? 0)])));
 }
 
 function tipo_tarea($t) {
@@ -176,7 +185,7 @@ function correo_tarea($tarea_id, $evento, $destinos, $extra = '', $quien = 'Sist
 // tareas que le tocan a una persona: las suyas, las asignadas a ella y las del grupo
 function pendientes_de($uid) {
     $st = db()->prepare(sql_tareas() . '
-        WHERE t.hecha = 0 AND (t.para_id = ? OR t.para_id IS NULL OR (t.privada = 1 AND t.creado_por = ?))
+        WHERE t.hecha = 0 AND (t.para_id = ? OR t.para_id IS NULL OR (t.privada = 1 AND t.creado_por = ?)' . (tareas_con_companero() ? ' OR t.con_id = ' . (int)$uid : '') . ')
         ORDER BY t.vence IS NULL, t.vence, t.prioridad = \'alta\' DESC, t.id');
     $st->execute([$uid, $uid]);
     return $st->fetchAll();
