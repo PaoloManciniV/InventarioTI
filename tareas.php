@@ -39,14 +39,16 @@ function leer_para($miembros, $yo) {
     return [$id, 0];
 }
 
-// tipo escogido de la lista + persona y equipo relacionados
+// lo que hay que hacer: se escribe libre (con sugerencias). Si es igual a una de la lista queda con ese tipo; si no, como "Otra" con lo escrito de titulo
 function leer_tipo_y_relacion() {
-    $st = db()->prepare('SELECT * FROM tareas_tipos WHERE id = ? AND activo = 1');
-    $st->execute([(int)($_POST['tipo_id'] ?? 0)]);
+    $que = trim(preg_replace('/\s+/u', ' ', (string)($_POST['que'] ?? '')));
+    if ($que === '') volver('Escribe qué hay que hacer', 'error');
+    $st = db()->prepare('SELECT * FROM tareas_tipos WHERE activo = 1 AND LOWER(nombre) = LOWER(?) ORDER BY id LIMIT 1');
+    $st->execute([$que]);
     $tipo = $st->fetch();
-    if (!$tipo) volver('Escoge la tarea de la lista', 'error');
+    if (!$tipo) $tipo = db()->query("SELECT * FROM tareas_tipos WHERE nombre LIKE 'Otra%' ORDER BY activo DESC, id LIMIT 1")->fetch() ?: ['id' => null, 'nombre' => $que];
+    $titulo = !empty($tipo['id']) && mb_strtolower($tipo['nombre']) === mb_strtolower($que) ? $tipo['nombre'] : mb_substr($que, 0, 200);
     $obs = trim($_POST['detalle'] ?? '');
-    if ($obs === '' && stripos($tipo['nombre'], 'otra') === 0) volver('Para “Otra” escribe en la observación de qué se trata', 'error');
     $col = (int)($_POST['colaborador_id'] ?? 0) ?: null;
     $item = null;
     $et = trim($_POST['item'] ?? '');
@@ -56,7 +58,7 @@ function leer_tipo_y_relacion() {
         $item = $st->fetchColumn() ?: null;
         if (!$item) volver('No encontré el equipo “' . $et . '”. Escoge uno de la lista', 'error');
     }
-    return [$tipo, $obs === '' ? null : mb_substr($obs, 0, 4000), $col, $item];
+    return [$tipo, $titulo, $obs === '' ? null : mb_substr($obs, 0, 4000), $col, $item];
 }
 
 // ---------- acciones ----------
@@ -185,11 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $soy_creador = $t && (int)$t['creado_por'] === $yo;
 
     if ($acc === 'crear') {
-        [$tipo, $obs, $col, $item] = leer_tipo_y_relacion();
+        [$tipo, $titulo_t, $obs, $col, $item] = leer_tipo_y_relacion();
         [$para_id, $privada] = leer_para($miembros, $yo);
         [$vence, $con_hora] = leer_vence();
         db()->prepare('INSERT INTO tareas (tipo_id, titulo, detalle, colaborador_id, item_id, creado_por, para_id, privada, vence, con_hora, prioridad) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$tipo['id'], $tipo['nombre'], $obs, $col, $item, $yo, $para_id, $privada, $vence, $con_hora, ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal']);
+            ->execute([$tipo['id'], $titulo_t, $obs, $col, $item, $yo, $para_id, $privada, $vence, $con_hora, ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal']);
         $id = (int)db()->lastInsertId();
         nota_tarea($id, 'Creó la tarea' . ($privada ? '' : ($para_id === null ? ' para todo el grupo' : ' para ' . $miembros[$para_id]['nombre'])));
         if (!$privada) avisar_tarea($id, 'nueva', array_diff(involucrados_tarea(tarea($id)), [$yo]));
@@ -247,9 +249,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $antes_vence = $t['vence'] ? vence_texto($t) . ' (' . fecha_corta($t['vence']) . ')' : 'sin fecha';
         $cambio_fecha = $vence !== $t['vence'] || (int)$con_hora !== (int)$t['con_hora'];
         if ($soy_creador) {
-            [$tipo, $obs, $col, $item] = leer_tipo_y_relacion();
+            [$tipo, $titulo_t, $obs, $col, $item] = leer_tipo_y_relacion();
             [$para_id, $privada] = leer_para($miembros, $yo);
-            $nuevo = ['tipo_id' => $tipo['id'], 'titulo' => $tipo['nombre'], 'detalle' => $obs, 'colaborador_id' => $col, 'item_id' => $item,
+            $nuevo = ['tipo_id' => $tipo['id'], 'titulo' => $titulo_t, 'detalle' => $obs, 'colaborador_id' => $col, 'item_id' => $item,
                 'para_id' => $para_id, 'privada' => $privada, 'vence' => $vence, 'con_hora' => $con_hora, 'prioridad' => ($_POST['prioridad'] ?? '') === 'alta' ? 'alta' : 'normal'];
         } else {
             // a quien se la pusieron (o el grupo) solo mueve la fecha de entrega
@@ -372,6 +374,17 @@ function opciones_para($sel_val, $miembros, $yo, $con_yo = true) {
     }
     return $h . '</optgroup>';
 }
+// sugerencias para escribir la tarea: primero lo que mas hacemos (ultimos 6 meses), despues la lista de tareas
+function sugerencias_tareas($tipos) {
+    $v = [];
+    $q = db()->query("SELECT CASE WHEN titulo LIKE 'Otra%' THEN SUBSTRING_INDEX(TRIM(detalle), '\n', 1) ELSE titulo END que, COUNT(*) n, MAX(creado) u
+        FROM tareas WHERE creado >= NOW() - INTERVAL 180 DAY GROUP BY que ORDER BY n DESC, u DESC LIMIT 300");
+    foreach ($q as $r) { $t = trim((string)$r['que']); if ($t !== '' && mb_strlen($t) <= 150) $v[mb_strtolower($t)] = $t; }
+    foreach ($tipos as $lista) foreach ($lista as $tt) if (stripos($tt['nombre'], 'otra') !== 0) $v[mb_strtolower($tt['nombre'])] ??= $tt['nombre'];
+    $h = '<datalist id="lista-que">';
+    foreach ($v as $t) $h .= '<option value="' . e($t) . '">';
+    return $h . '</datalist>';
+}
 function opciones_tipo($tipos, $sel) {
     $h = '<option value="">Escoge la tarea…</option>';
     foreach ($tipos as $cat => $lista) {
@@ -392,6 +405,7 @@ $titulo = 'Tareas';
 $menu = 'tareas';
 require __DIR__ . '/inc/header.php';
 ?>
+<?= sugerencias_tareas($tipos) ?>
 <datalist id="lista-equipos"><?php foreach ($equipos as $q): ?><option value="<?= e($q['etiqueta']) ?>"><?= e(trim($q['nombre'] . ' ' . $q['marca'] . ' ' . $q['modelo'])) ?></option><?php endforeach; ?></datalist>
 
 <div class="cabecera">
@@ -401,7 +415,7 @@ require __DIR__ . '/inc/header.php';
 <?php if ($vista !== 'notas' && $vista !== 'tipos' && $vista !== 'entregas'): ?>
 <form method="post" class="tarjeta tarea-nueva" autocomplete="off"><?= csrf_campo() ?><input type="hidden" name="accion" value="crear"><input type="hidden" name="vista" value="<?= e($vista) ?>">
   <div class="tn-fila">
-    <select name="tipo_id" class="tn-tipo" required><?= opciones_tipo($tipos, 0) ?></select>
+    <input name="que" class="tn-tipo" list="lista-que" required maxlength="200" placeholder="¿Qué hay que hacer? Escribe y escoge una sugerencia, o deja lo que escribiste">
     <select name="para" title="Para quién"><?= opciones_para('yo', $miembros, $yo) ?></select>
     <input type="date" name="fecha" title="Fecha de entrega" value="<?= date('Y-m-d') ?>">
     <input type="time" name="hora" title="Hora de entrega (opcional)">
@@ -503,7 +517,7 @@ require __DIR__ . '/inc/header.php';
           <div class="tarea-titulo"><?= e($t['titulo']) ?><?= $t['prioridad'] === 'alta' ? ' <span class="chip chip-danado">Alta</span>' : '' ?></div>
           <?php if ($t['detalle']): ?><div class="tarea-detalle"><?= nl2br(e(mb_strimwidth($t['detalle'], 0, 220, '…'))) ?></div><?php endif; ?>
           <div class="tarea-meta">
-            <?php if ($t['categoria']): ?><span class="tm"><?= e($t['categoria']) ?></span><?php endif; ?>
+            <?php if ($t['categoria'] && stripos((string)$t['tipo_nombre'], 'otra') !== 0): ?><span class="tm"><?= e($t['categoria']) ?></span><?php endif; ?>
             <?php if ($tipo === 'propia'): ?><span class="tm">Solo yo</span>
             <?php elseif ($tipo === 'grupal'): ?><span class="tm tm-grupo">Del grupo · sin tomar</span>
             <?php elseif ((int)$t['creado_por'] === $yo && (int)$t['para_id'] !== $yo): ?><span class="tm tm-para">Para <?= e($t['para']) ?></span>
@@ -601,7 +615,7 @@ require __DIR__ . '/inc/header.php';
   <?php if (!$es_mia): ?><p style="margin-top:-6px"><b><?= e($editar['titulo']) ?></b><br><span class="tenue">La puso <?= e($editar['creador']) ?>. Si cambias la fecha, le llega un correo.</span></p><?php endif; ?>
   <div class="rejilla">
     <?php if ($es_mia): ?>
-    <div class="campo" style="grid-column:1/-1"><label>Tarea</label><select name="tipo_id" required><?= opciones_tipo($tipos, $editar['tipo_id']) ?></select></div>
+    <div class="campo" style="grid-column:1/-1"><label>Tarea</label><input name="que" list="lista-que" required maxlength="200" value="<?= e($editar['titulo']) ?>"></div>
     <div class="campo" style="grid-column:1/-1"><label>Observación</label><textarea name="detalle" rows="3"><?= e($editar['detalle']) ?></textarea></div>
     <?= campos_relacion($colabs, $editar['colaborador_id'], $editar['item_etiqueta'] ?? '') ?>
     <div class="campo"><label>Para</label><select name="para"><?= opciones_para($pv, $miembros, $yo) ?></select></div>

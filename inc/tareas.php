@@ -13,7 +13,7 @@ function miembros_tareas() {
 
 // lo que se pide en cada consulta de tareas: quien, para quien, categoria, persona y equipo relacionados, y cuantas notas tiene
 function sql_tareas() {
-    return 'SELECT t.*, c.nombre creador, p.nombre para, h.nombre hecha_nombre, tt.categoria,
+    return 'SELECT t.*, c.nombre creador, p.nombre para, h.nombre hecha_nombre, tt.categoria, tt.nombre tipo_nombre,
         col.nombre colaborador, i.etiqueta item_etiqueta, i.nombre item_nombre,
         (SELECT COUNT(*) FROM tareas_notas n WHERE n.tarea_id = t.id AND n.tipo <> \'evento\') notas
         FROM tareas t
