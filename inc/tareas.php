@@ -76,11 +76,17 @@ function vence_texto($t) {
     $hoy = strtotime('today');
     $dia = strtotime(date('Y-m-d', $ts));
     $dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-    // de varios dias: "lun 15/12 → vie 19/12"
-    $desde = '';
-    if (!empty($t['inicia']) && $t['inicia'] < date('Y-m-d', $ts)) { $i = strtotime($t['inicia']); $desde = $dias[(int)date('w', $i)] . ' ' . date('d/m', $i) . ' → '; }
-    $txt = $dia === $hoy ? 'Hoy' : ($dia === $hoy + 86400 ? 'Mañana' : ($dia === $hoy - 86400 ? 'Ayer' : $dias[(int)date('w', $ts)] . ' ' . date('d/m', $ts) . (date('Y', $ts) !== date('Y') ? '/' . date('Y', $ts) : '')));
-    return $desde . $txt . ($t['con_hora'] ? ' ' . date('g:i a', $ts) : '');
+    $nombre_dia = function ($d) use ($hoy, $dias) {
+        if ($d === $hoy) return 'hoy';
+        if ($d === $hoy + 86400) return 'mañana';
+        if ($d === $hoy - 86400) return 'ayer';
+        return $dias[(int)date('w', $d)] . ' ' . date('d/m', $d) . (date('Y', $d) !== date('Y') ? '/' . date('Y', $d) : '');
+    };
+    $hora = $t['con_hora'] ? ' ' . date('g:i a', $ts) : '';
+    // de varios dias: "De hoy a mañana", "De jue 18/12 a lun 22/12 5:00 pm"
+    if (!empty($t['inicia']) && $t['inicia'] < date('Y-m-d', $ts)) return 'De ' . $nombre_dia(strtotime($t['inicia'])) . ' a ' . $nombre_dia($dia) . $hora;
+    $txt = $nombre_dia($dia);
+    return mb_strtoupper(mb_substr($txt, 0, 1)) . mb_substr($txt, 1) . $hora;
 }
 
 // vencida: con hora, si ya paso la hora; sin hora, si ya paso el dia
@@ -134,12 +140,14 @@ function correo_tarea($tarea_id, $evento, $destinos, $extra = '', $quien = 'Sist
     ];
     [$tit, $color, $frase] = $eventos[$evento] ?? $eventos['nueva'];
     $filas = [];
-    if ($t['categoria']) $filas[] = ['Categoría', e($t['categoria'])];
+    if ($t['categoria'] && stripos((string)($t['tipo_nombre'] ?? ''), 'otra') !== 0) $filas[] = ['Categoría', e($t['categoria'])];
     if ($t['colaborador']) $filas[] = ['Persona', e($t['colaborador'])];
     if ($t['item_etiqueta']) $filas[] = ['Equipo', e($t['item_etiqueta'] . ' · ' . $t['item_nombre'])];
     $filas[] = ['De', e($t['creador'])];
     $filas[] = ['Para', $t['privada'] ? 'Solo para ' . e($t['creador']) : ($t['para_id'] === null ? 'Todo el grupo de sistemas' : e($t['para']))];
-    if ($t['vence']) $filas[] = ['Entrega', '<b' . (tarea_vencida($t) ? ' style="color:#b71c1c"' : '') . '>' . e(vence_texto($t)) . '</b> · ' . fecha_corta($t['vence'])];
+    $rango = !empty($t['inicia']) && $t['vence'] && $t['inicia'] < substr($t['vence'], 0, 10);
+    if ($t['vence']) $filas[] = [$rango ? 'Plazo' : 'Entrega', '<b' . (tarea_vencida($t) ? ' style="color:#b71c1c"' : '') . '>' . e(vence_texto($t)) . '</b> · '
+        . ($rango ? 'del ' . fecha_corta($t['inicia']) . ' al ' : '') . fecha_corta($t['vence'])];
     if ($t['prioridad'] === 'alta') $filas[] = ['Prioridad', '<b style="color:#b71c1c">Alta</b>'];
     if ($t['hecha']) $filas[] = ['Hecha', e($t['hecha_nombre']) . ' · ' . fecha_hora($t['hecha_en'])];
     $td = 'padding:6px 8px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top';
