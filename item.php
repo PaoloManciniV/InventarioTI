@@ -21,6 +21,24 @@ if (!$item && !es_admin()) { http_response_code(403); exit; }
 
 $error = '';
 // cambia el responsable sin acta; devuelve [ok, mensaje]
+// datos de red que son de la persona (IP, extension, nombre en red): si cambia de PC se los traemos del anterior
+function red_anterior($item) {
+    if (empty($item['colaborador_id']) || !in_array(mb_strtolower((string)$item['categoria']), ['computador', 'portatil'], true)) return null;
+    $st = db()->prepare("SELECT i.id, i.etiqueta, i.ip, i.extension, i.hostname, i.estado FROM items i JOIN categorias c ON c.id = i.categoria_id
+        WHERE i.id <> ? AND LOWER(c.nombre) IN ('computador', 'portatil') AND (i.colaborador_id = ? OR i.ultimo_dueno = ?)
+        ORDER BY i.colaborador_id = ? DESC, i.actualizado DESC LIMIT 5");
+    $st->execute([$item['id'], $item['colaborador_id'], (string)$item['responsable'], $item['colaborador_id']]);
+    $ult_ip = db()->prepare("SELECT antes FROM cambios WHERE tabla = 'items' AND ref_id = ? AND campo = 'ip' AND COALESCE(antes, '') <> '' ORDER BY id DESC LIMIT 1");
+    foreach ($st as $o) {
+        if (trim((string)$o['ip']) === '') { $ult_ip->execute([$o['id']]); $o['ip'] = (string)$ult_ip->fetchColumn(); $o['ip_vieja'] = true; }
+        $campos = [];
+        foreach (['ip' => 'IP', 'extension' => 'Extensión', 'hostname' => 'Nombre en red'] as $k => $t)
+            if (trim((string)$o[$k]) !== '' && trim((string)$item[$k]) === '') $campos[$k] = [$t, trim((string)$o[$k])];
+        if ($campos) return ['de' => $o, 'campos' => $campos];
+    }
+    return null;
+}
+
 function cambiar_responsable($item, $nuevo, $motivo, $fecha) {
     $id = (int)$item['id'];
     $antes_id = (int)($item['colaborador_id'] ?? 0);
@@ -130,6 +148,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && es_admin()) {
             auditar('items', (int)$a['id'], ['conectado a' => $item['etiqueta']], ['conectado a' => null], $motivo ?: 'Accesorio quitado');
             flash($a['etiqueta'] . ' se quitó y quedó disponible en sistemas');
         }
+        ir('item.php?id=' . $id);
+    }
+
+    if ($accion === 'traer_red' && $item) {
+        $r = red_anterior($item);
+        if (!$r || (int)$r['de']['id'] !== (int)($_POST['desde'] ?? 0)) { flash('No hay datos de red para traer', 'error'); ir('item.php?id=' . $id); }
+        $poner = array_intersect_key(array_map(fn($c) => $c[1], $r['campos']), array_flip((array)($_POST['campos'] ?? [])));
+        if (!$poner) { flash('Marca qué datos traer', 'error'); ir('item.php?id=' . $id); }
+        $o = $r['de'];
+        $antes_o = array_intersect_key($o, $poner);
+        $set = implode(', ', array_map(fn($k) => "$k = NULL", array_keys($poner)));
+        db()->prepare("UPDATE items SET $set WHERE id = ?")->execute([$o['id']]);                  // el viejo los suelta
+        $set = implode(', ', array_map(fn($k) => "$k = ?", array_keys($poner)));
+        db()->prepare("UPDATE items SET $set, actualizado = NOW() WHERE id = ?")->execute([...array_values($poner), $id]);
+        auditar('items', (int)$o['id'], $antes_o, array_fill_keys(array_keys($poner), null), 'Se pasaron a ' . $item['etiqueta'] . ' (mismo usuario)');
+        auditar('items', $id, array_intersect_key($item, $poner), $poner, 'Traídos de ' . $o['etiqueta'] . ' (equipo anterior de ' . $item['responsable'] . ')');
+        flash('Listo: ' . implode(', ', array_map(fn($k) => $r['campos'][$k][0], array_keys($poner))) . ' pasados de ' . $o['etiqueta']);
         ir('item.php?id=' . $id);
     }
 
@@ -559,6 +594,17 @@ require __DIR__ . '/inc/header.php';
       <h2>Lo tiene <?= e($item['responsable'] ?? 'alguien') ?></h2>
       <a class="btn btn-primario" style="width:100%;justify-content:center" href="acta_nueva.php?tipo=devolucion&amp;colab=<?= (int)$item['colaborador_id'] ?>&amp;items=<?= $id ?>"><?= icono('recibir', 16) ?> Recibir (devolución con acta)</a>
       <p class="tenue" style="margin-bottom:0">Cuando lo devuelva queda libre y se puede entregar a otra persona.</p>
+      <?php if ($red_ant = red_anterior($item)): ?>
+      <form method="post" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--borde)"><?= csrf_campo() ?><input type="hidden" name="accion" value="traer_red"><input type="hidden" name="desde" value="<?= (int)$red_ant['de']['id'] ?>">
+        <b>¿Le pasamos sus datos de red?</b>
+        <p class="tenue" style="margin:4px 0 8px">En su equipo anterior, <a href="item.php?id=<?= (int)$red_ant['de']['id'] ?>"><?= e($red_ant['de']['etiqueta']) ?></a>, tenía:</p>
+        <?php foreach ($red_ant['campos'] as $k => [$t, $v]): ?>
+        <label style="display:flex;gap:8px;align-items:center;margin:4px 0;text-transform:none;font-family:inherit;font-size:14px;letter-spacing:0;color:var(--texto)"><input type="checkbox" name="campos[]" value="<?= $k ?>" checked style="width:auto;flex:none;margin:0"> <?= e($t) ?>: <b class="mono"><?= e($v) ?></b></label>
+        <?php endforeach; ?>
+        <button class="btn btn-borde btn-sm" style="margin-top:6px">Pasar a este equipo</button>
+        <p class="tenue" style="margin:6px 0 0;font-size:12px">Se quitan de <?= e($red_ant['de']['etiqueta']) ?> para que no queden repetidos.</p>
+      </form>
+      <?php endif; ?>
       <?php else: ?>
       <h2><?= e(estados_item()[$item['estado']] ?? $item['estado']) ?></h2>
       <p class="tenue" style="margin:0">Usa "Otras opciones" si necesitas cambiarlo.</p>
