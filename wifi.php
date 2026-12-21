@@ -142,10 +142,9 @@ require __DIR__ . '/inc/header.php';
 .muro.m-o, .muro.m-e { top: 0; height: 100%; width: var(--alto); transform-origin: 0 50%; transform: rotateY(-90deg);
   background: linear-gradient(to right, #8f9396 0 22%, #6f7376 22% 23%, transparent 23%), repeating-linear-gradient(to right, #f3f4f2 0 9px, #dfe1df 9px 10px); }
 .muro.m-o { left: 0; } .muro.m-e { left: 100%; }
-.muro .porton { position: absolute; top: 0; width: 6%; height: 52%; background: repeating-linear-gradient(to bottom, #9ea3a6 0 4px, #868b8e 4px 5px); border: 2px solid #f2c400; border-top: 0; }
-.muro .oficinas { position: absolute; top: 0; height: 100%; background: linear-gradient(#fff, #eef0ee); border-left: 3px solid #cfd2cf; border-right: 3px solid #cfd2cf; }
-.muro .ventanas { position: absolute; left: 6%; right: 6%; height: 18%; background: repeating-linear-gradient(to right, #2a4a63 0 26px, #cfd8de 26px 30px); border: 2px solid #b9c0c4; }
-.muro .letrero { position: absolute; top: 34%; transform: scale(-1, -1); padding: 2px 8px; background: #111; color: #ffcd11; font: 800 13px var(--mono); letter-spacing: 1px; border: 1px solid #ffcd11; white-space: nowrap; }
+.muro .porton { position: absolute; top: 0; width: 7%; height: 60%; background: repeating-linear-gradient(to bottom, #9ea3a6 0 4px, #868b8e 4px 5px); border: 2px solid #f2c400; border-top: 0; }
+.muro .vidrio { position: absolute; top: 0; width: 5%; height: 42%; background: linear-gradient(90deg, rgba(120,170,200,.85), rgba(190,220,235,.9) 45%, rgba(120,170,200,.85)); border: 3px solid #3b3f42; border-top: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
+.muro .vidrio::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #3b3f42; }
 .maq.sin-fachada .muro, .maq.plana .muro { display: none; }
 .maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
 .maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
@@ -206,13 +205,12 @@ require __DIR__ . '/inc/header.php';
       <span class="piso-nombre"><?= $pi === 1 ? '1er piso' : '2do piso' ?></span>
       <?php if ($pi === 1): $fz = $cfg['fachada'] ?? []; ?>
       <div class="muro m-n" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px">
-        <div class="oficinas" style="left:<?= (float)$sobre[0] ?>%;width:<?= (float)$sobre[2] ?>%"><div class="ventanas" style="top:26%"></div><div class="ventanas" style="top:64%"></div></div>
-        <?php foreach (($fz['portones'] ?? [70, 84]) as $px): ?><div class="porton" style="left:<?= (float)$px ?>%"></div><?php endforeach; ?>
-        <div class="letrero" style="left:<?= (float)$sobre[0] + 1 ?>%">AGRO-COSTA</div>
+        <div class="porton" style="left:<?= (float)($fz['porton'] ?? 12) ?>%" title="Portón"></div>
+        <div class="vidrio" style="left:<?= (float)($fz['vidrio'] ?? 33) ?>%" title="Entrada de vidrio · sala de ventas"></div>
       </div>
       <div class="muro m-s" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
       <div class="muro m-o" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
-      <div class="muro m-e" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"><div class="porton" style="left:0;top:30%;width:52%;height:20%;border:2px solid #f2c400;border-left:0"></div></div>
+      <div class="muro m-e" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
       <?php endif; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
