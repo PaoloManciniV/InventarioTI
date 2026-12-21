@@ -171,6 +171,13 @@ require __DIR__ . '/inc/header.php';
 .maq:not(.exterior) .muro .porton, .maq:not(.exterior) .muro .vidrio, .maq:not(.exterior) .muro .puerta, .maq:not(.exterior) .techo, .maq:not(.exterior) .lote { display: none; }
 .maq.exterior .ap, .maq.exterior .p2, .maq.exterior .piso-nombre { visibility: hidden; }
 .maq.plana .muro, .maq.plana .techo, .maq.plana .lote { display: none; }
+/* puestos: nombre de quien se sienta ahi (crece y se achica con el plano) */
+.maq .piso { container-type: inline-size; }
+.mesa-nombre { position: absolute; display: block; width: auto; transform: translate(-50%, -50%); font: 700 .48cqw/1.05 system-ui, sans-serif; color: #111; background: rgba(255,205,17,.92); padding: .12cqw .3cqw; border-radius: .25cqw; text-align: center; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 .06cqw rgba(0,0,0,.4); }
+.maq.exterior .mesa-nombre, .maq.sin-nombres .mesa-nombre { display: none; }
+/* un piso de frente: se acerca con + / - y se mueve arrastrando */
+.maq-escena.plana { overflow: auto; max-height: 78vh; }
+.maq.plana { width: calc(min(100%, 980px) * var(--zp, 1)); margin: 0 auto; }
 .maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
 .maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
 .maq .p2 { left: <?= (float)$sobre[0] ?>%; top: <?= (float)$sobre[1] ?>%; width: <?= (float)$sobre[2] ?>%; height: <?= (float)$sobre[3] ?>%; transform: translateZ(120px); background: var(--tarjeta); box-shadow: 0 0 0 2px var(--cat), 0 30px 50px rgba(0,0,0,.5); }
@@ -203,6 +210,7 @@ require __DIR__ . '/inc/header.php';
 .maq.plana .piso[hidden] { display: none; }
 .maq.plana .ap .pin { transform: none; }
 .maq.plana .piso-nombre { top: 8px; left: 10px; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 4px; }
+.maq.moviendo .mesa-nombre { pointer-events: auto; cursor: grab; outline: 1px dashed #000; }
 .maq.moviendo .ap .punto { cursor: grab; animation: none; outline: 2px dashed var(--cat); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .maq, .maq .piso, .ap .pin { transition: none; } .ap .punto { animation: none; } }
 @media (max-width: 700px) { .maq { --sc: .95; } .ap .nombre-ap { display: none; } }
@@ -244,6 +252,9 @@ require __DIR__ . '/inc/header.php';
       <div class="muro m-e" style="--alto:<?= $alto ?>px"></div>
       <div class="techo" style="--alto:<?= $alto ?>px"></div>
       <?php endif; ?>
+      <?php foreach (($cfg['puestos'] ?? []) as $pu): $pg = $guardados['puesto:' . $pu['nombre'] . '@' . $pu['x']] ?? null; if ((int)($pg['piso'] ?? $pu['piso']) !== $pi) continue; $pn = explode(' ', (string)$pu['nombre'], 2); ?>
+      <span class="mesa-nombre" data-clave="<?= e('puesto:' . $pu['nombre'] . '@' . $pu['x']) ?>" style="left:<?= (float)($pg['x'] ?? $pu['x']) ?>%;top:<?= (float)($pg['y'] ?? $pu['y']) ?>%<?= isset($pu['tam']) ? ';font-size:' . (0.48 * (float)$pu['tam']) . 'cqw' : '' ?>"><?= e($pn[0]) ?><?= isset($pn[1]) ? '<br>' . e($pn[1]) : '' ?></span>
+      <?php endforeach; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
         <div class="pin"><span class="nombre-ap"><?= e(preg_replace('/^Zone_/i', '', $m['nombre'])) ?></span><span class="punto" tabindex="0" role="button" aria-label="<?= e($m['nombre']) ?>"></span><span class="palo"></span>
@@ -267,7 +278,7 @@ require __DIR__ . '/inc/header.php';
   var botonesV = document.querySelectorAll('[data-vista]'), botonesR = document.querySelectorAll('[data-red]'), mover = document.querySelector('[data-mover]');
   function vista(v) {
     botonesV.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.vista === v); });
-    maq.classList.toggle('plana', v !== '3d');
+    maq.classList.toggle('plana', v !== '3d'); maq.parentNode.classList.toggle('plana', v !== '3d');
     maq.querySelectorAll('.piso').forEach(function (p) { p.hidden = v !== '3d' && p.dataset.piso !== v; });
     try { localStorage.setItem('maq_vista', v); } catch (e) {}
   }
@@ -283,13 +294,13 @@ require __DIR__ . '/inc/header.php';
   }
   mover.addEventListener('click', function () { modoMover(mover.getAttribute('aria-pressed') !== 'true'); });
   maq.addEventListener('pointerdown', function (e) {
-    var pt = e.target.closest('.punto'); if (!pt || !maq.classList.contains('moviendo')) return;
-    var ap = pt.closest('.ap'), piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
+    var pt = e.target.closest('.punto, .mesa-nombre'); if (!pt || !maq.classList.contains('moviendo')) return;
+    var ap = pt.classList.contains('mesa-nombre') ? pt : pt.closest('.ap'), piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
     function mov(ev) { var r = piso.getBoundingClientRect();
       ap.style.left = Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100)).toFixed(2) + '%';
       ap.style.top = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100)).toFixed(2) + '%'; }
     function fin() { pt.removeEventListener('pointermove', mov); pt.removeEventListener('pointerup', fin); ap.classList.remove('sin-ubicar');
-      var f = new FormData(); f.append('csrf', '<?= csrf() ?>'); f.append('accion', 'mapa'); f.append('nombre', ap.dataset.nombre);
+      var f = new FormData(); f.append('csrf', '<?= csrf() ?>'); f.append('accion', 'mapa'); f.append('nombre', ap.dataset.nombre || ap.dataset.clave);
       f.append('piso', piso.dataset.piso); f.append('x', parseFloat(ap.style.left)); f.append('y', parseFloat(ap.style.top));
       fetch('wifi.php', {method: 'POST', body: f, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && r.msg) alert(r.msg); }); }
     pt.addEventListener('pointermove', mov); pt.addEventListener('pointerup', fin);
@@ -304,6 +315,13 @@ require __DIR__ . '/inc/header.php';
   }
   aplicar();
   escena.addEventListener('pointerdown', function (e) {
+    if (maq.classList.contains('plana') && !maq.classList.contains('moviendo') && !e.target.closest('.punto, .tip, a, button')) {
+      var sx = escena.scrollLeft, sy = escena.scrollTop, px = e.clientX, py = e.clientY;
+      escena.setPointerCapture(e.pointerId);
+      function pan(ev) { escena.scrollLeft = sx - (ev.clientX - px); escena.scrollTop = sy - (ev.clientY - py); }
+      function suelta() { escena.removeEventListener('pointermove', pan); escena.removeEventListener('pointerup', suelta); }
+      escena.addEventListener('pointermove', pan); escena.addEventListener('pointerup', suelta); return;
+    }
     if (maq.classList.contains('plana') || e.target.closest('.punto, .tip, a, button')) return;
     var x0 = e.clientX, y0 = e.clientY, rz0 = est.rz, rx0 = est.rx;
     escena.setPointerCapture(e.pointerId); maq.classList.add('girando');
@@ -311,9 +329,12 @@ require __DIR__ . '/inc/header.php';
     function fin() { escena.removeEventListener('pointermove', mov); escena.removeEventListener('pointerup', fin); escena.removeEventListener('pointercancel', fin); maq.classList.remove('girando'); }
     escena.addEventListener('pointermove', mov); escena.addEventListener('pointerup', fin); escena.addEventListener('pointercancel', fin);
   });
-  var bf = document.querySelector('[data-fachada]');
+  var bf = document.querySelector('[data-fachada]'), zp = 1;
   document.querySelectorAll('[data-giro]').forEach(function (b) { b.addEventListener('click', function () {
     var a = b.dataset.giro;
+    if (maq.classList.contains('plana') && (a === 'mas' || a === 'menos')) {   // de frente: acercar el plano
+      zp = Math.max(1, Math.min(4, zp + (a === 'mas' ? .5 : -.5))); maq.style.setProperty('--zp', zp); return;
+    }
     if (a === 'izq') est.rz -= 45; if (a === 'der') est.rz += 45; if (a === 'mas') est.sc += .12; if (a === 'menos') est.sc -= .12;
     if (a === 'centro') est = {rx: 56, rz: -32, sc: .78};
     if (a === 'fachada') { est = {rx: 66, rz: 160, sc: .66}; fachada(true); }
