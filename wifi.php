@@ -104,6 +104,21 @@ foreach ($mapa as $nom => &$m) {
 }
 unset($m);
 $sobre = $cfg['piso2_sobre'] ?? [21.5, 0.5, 37, 32];
+// nombre del puesto -> ficha de la persona (se busca por nombre y apellido, sin tildes)
+function sin_tildes($t) { return mb_strtolower(strtr((string)$t, ['á'=>'a','é'=>'e','í'=>'i','ó'=>'o','ú'=>'u','Á'=>'a','É'=>'e','Í'=>'i','Ó'=>'o','Ú'=>'u','ñ'=>'n','Ñ'=>'n','ü'=>'u'])); }
+$gente_mapa = [];
+if (!empty($cfg['puestos'])) {
+    $gente = db()->query("SELECT c.id, c.nombre, c.cargo, c.area, (SELECT COUNT(*) FROM items i WHERE i.colaborador_id = c.id AND i.estado NOT IN ('baja','cedido')) equipos
+        FROM colaboradores c WHERE c.activo = 1")->fetchAll();
+    foreach ($cfg['puestos'] as $pu) {
+        $pal = array_filter(preg_split('/\s+/', sin_tildes(preg_replace('/^(sra|sr|don|dona)\.?\s+/i', '', $pu['nombre']))), fn($w) => strlen($w) > 2 && $w[0] !== '(');
+        if (!$pal) continue;
+        foreach ($gente as $g) {
+            $n = sin_tildes($g['nombre']);
+            if (count(array_filter($pal, fn($w) => str_contains($n, $w))) === count($pal)) { $gente_mapa[$pu['nombre']] = $g; break; }
+        }
+    }
+}
 $log = db()->query('SELECT l.*, u.nombre FROM claves_log l LEFT JOIN usuarios u ON u.id = l.usuario_id ORDER BY l.id DESC LIMIT 15')->fetchAll();
 
 $titulo = 'Redes WiFi';
@@ -175,6 +190,10 @@ require __DIR__ . '/inc/header.php';
 .maq .piso { container-type: inline-size; }
 .mesa-nombre { position: absolute; display: block; width: auto; transform: translate(-50%, -50%); font: 700 .48cqw/1.05 system-ui, sans-serif; color: #111; background: rgba(255,205,17,.92); padding: .12cqw .3cqw; border-radius: .25cqw; text-align: center; white-space: nowrap; pointer-events: none; box-shadow: 0 0 0 .06cqw rgba(0,0,0,.4); }
 .maq.exterior .mesa-nombre, .maq.sin-nombres .mesa-nombre { display: none; }
+a.mesa-nombre { pointer-events: auto; cursor: pointer; text-decoration: none; color: #111 !important; }
+a.mesa-nombre:hover { background: #fff; box-shadow: 0 0 0 .12cqw #ffcd11, 0 .3cqw .8cqw rgba(0,0,0,.4); z-index: 3; }
+a.mesa-nombre i { position: absolute; top: -.35cqw; right: -.35cqw; min-width: .7cqw; padding: 0 .12cqw; font: 700 .32cqw/.7cqw system-ui, sans-serif; background: #111; color: #ffcd11; border-radius: .35cqw; font-style: normal; }
+span.mesa-nombre { opacity: .85; }
 /* un piso de frente: se acerca con + / - y se mueve arrastrando */
 .maq-escena.plana { overflow: auto; max-height: 78vh; }
 .maq.plana { width: calc(min(100%, 980px) * var(--zp, 1)); margin: 0 auto; }
@@ -253,7 +272,8 @@ require __DIR__ . '/inc/header.php';
       <div class="techo" style="--alto:<?= $alto ?>px"></div>
       <?php endif; ?>
       <?php foreach (($cfg['puestos'] ?? []) as $pu): $pg = $guardados['puesto:' . $pu['nombre'] . '@' . $pu['x']] ?? null; if ((int)($pg['piso'] ?? $pu['piso']) !== $pi) continue; $pn = explode(' ', (string)$pu['nombre'], 2); ?>
-      <span class="mesa-nombre" data-clave="<?= e('puesto:' . $pu['nombre'] . '@' . $pu['x']) ?>" style="left:<?= (float)($pg['x'] ?? $pu['x']) ?>%;top:<?= (float)($pg['y'] ?? $pu['y']) ?>%<?= isset($pu['tam']) ? ';font-size:' . (0.48 * (float)$pu['tam']) . 'cqw' : '' ?>"><?= e($pn[0]) ?><?= isset($pn[1]) ? '<br>' . e($pn[1]) : '' ?></span>
+      <?php $gm = $gente_mapa[$pu['nombre']] ?? null; ?>
+      <<?= $gm ? 'a href="colaborador.php?id=' . (int)$gm['id'] . '" title="' . e($gm['nombre'] . ($gm['cargo'] || $gm['area'] ? ' · ' . trim($gm['cargo'] . ' ' . $gm['area']) : '') . ' · ' . $gm['equipos'] . ' equipo' . ($gm['equipos'] == 1 ? '' : 's') . ' a su nombre') . '"' : 'span' ?> class="mesa-nombre<?= $gm ? ' con-ficha' : '' ?>" data-clave="<?= e('puesto:' . $pu['nombre'] . '@' . $pu['x']) ?>" style="left:<?= (float)($pg['x'] ?? $pu['x']) ?>%;top:<?= (float)($pg['y'] ?? $pu['y']) ?>%<?= isset($pu['tam']) ? ';font-size:' . (0.48 * (float)$pu['tam']) . 'cqw' : '' ?>"><?= e($pn[0]) ?><?= isset($pn[1]) ? '<br>' . e($pn[1]) : '' ?><?= $gm ? '<i>' . (int)$gm['equipos'] . '</i>' : '' ?></<?= $gm ? 'a' : 'span' ?>>
       <?php endforeach; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
@@ -293,6 +313,7 @@ require __DIR__ . '/inc/header.php';
     if (si && !maq.classList.contains('plana')) vista('1');
   }
   mover.addEventListener('click', function () { modoMover(mover.getAttribute('aria-pressed') !== 'true'); });
+  maq.addEventListener('click', function (e) { if (maq.classList.contains('moviendo') && e.target.closest('a.mesa-nombre')) e.preventDefault(); });
   maq.addEventListener('pointerdown', function (e) {
     var pt = e.target.closest('.punto, .mesa-nombre'); if (!pt || !maq.classList.contains('moviendo')) return;
     var ap = pt.classList.contains('mesa-nombre') ? pt : pt.closest('.ap'), piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
