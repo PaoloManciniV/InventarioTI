@@ -127,6 +127,10 @@ require __DIR__ . '/inc/header.php';
 .maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
 .maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
 .maq .p2 { left: <?= (float)$sobre[0] ?>%; top: <?= (float)$sobre[1] ?>%; width: <?= (float)$sobre[2] ?>%; height: <?= (float)$sobre[3] ?>%; transform: translateZ(120px); background: var(--tarjeta); box-shadow: 0 0 0 2px var(--cat), 0 30px 50px rgba(0,0,0,.5); }
+/* el 2do piso es medio transparente: se ven los AP del 1er piso que quedan debajo */
+.maq:not(.plana) .p2 { background: rgba(20,20,20,.45); }
+.maq:not(.plana) .p2 > img { opacity: .6; }
+:root[data-tema="claro"] .maq:not(.plana) .p2 { background: rgba(255,255,255,.5); }
 .maq:not(.plana) .p2:hover { background: transparent; box-shadow: 0 0 0 2px var(--cat); }
 .maq:not(.plana) .p2:hover > img { opacity: .12; }
 .maq .p2::after { content: ''; position: absolute; inset: 0; transform: translateZ(-120px); background: rgba(255,205,17,.06); border: 1px dashed var(--cat-linea); border-radius: 6px; pointer-events: none; }
