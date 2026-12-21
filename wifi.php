@@ -118,6 +118,9 @@ require __DIR__ . '/inc/header.php';
 <?php if ($mapa): ?>
 <style>
 .maq-caja { padding: 14px 16px 6px; }
+.chip-piso { display: inline-block; margin-right: 6px; padding: 2px 9px; border-radius: 4px; font: 700 11px var(--mono); letter-spacing: .5px; text-transform: uppercase; }
+.chip-piso-1 { background: #2f7cf6; color: #fff; }
+.chip-piso-2 { background: #ffcd11; color: #000; }
 .maq-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .maq-ctrl .sep { width: 1px; height: 22px; background: var(--borde); margin: 0 4px; }
 .maq-btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; }
@@ -136,7 +139,8 @@ require __DIR__ . '/inc/header.php';
 .maq .p2::after { content: ''; position: absolute; inset: 0; transform: translateZ(-120px); background: rgba(255,205,17,.06); border: 1px dashed var(--cat-linea); border-radius: 6px; pointer-events: none; }
 .maq .piso > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; border-radius: 6px; filter: invert(.9) hue-rotate(180deg) contrast(.9); opacity: .85; pointer-events: none; user-select: none; }
 :root[data-tema="claro"] .maq .piso > img { filter: none; opacity: .9; }
-.maq .piso-nombre { position: absolute; left: 10px; top: -26px; font: 600 12px var(--mono); color: var(--cat); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
+.maq .p1 > .piso-nombre { color: #2f7cf6; }
+.maq .piso-nombre { position: absolute; left: 10px; top: -26px; font: 700 12px var(--mono); color: var(--cat); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
 .ap { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
 .ap .pin { position: absolute; left: -9px; bottom: 0; width: 18px; transform-origin: 50% 100%; transform: rotateZ(32deg) rotateX(-90deg); transform-style: preserve-3d; transition: transform .7s; }
 .ap .punto { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--cat); border: 3px solid #000; box-shadow: 0 0 0 0 rgba(255,205,17,.6); animation: ap-onda 2.4s infinite; cursor: pointer; }
@@ -235,7 +239,7 @@ require __DIR__ . '/inc/header.php';
       <td><?= campo_secreto('wifi', $r['id'], (bool)$r['clave_cifrada']) ?></td>
       <td><?= e($r['banda'] ?: '—') ?></td><td><?= e($r['seguridad'] ?: '—') ?></td><td><?php $porp = []; foreach (aps_de_red($r['aps']) as [$a, $pp]) $porp[$pp][] = $a;
         if (!$porp) echo '—';
-        foreach ($porp as $pp => $l): ?><div style="margin:2px 0"><span class="tm tm-para" style="margin-right:4px"><?= $pp === 2 ? '2do piso' : '1er piso' ?></span><?php foreach ($l as $a): ?><span class="tm" style="margin:2px 2px 0 0;display:inline-block"><?= e(preg_replace('/^Zone_/i', '', $a)) ?></span><?php endforeach; ?></div><?php endforeach; ?></td>
+        foreach ($porp as $pp => $l): ?><div style="margin:2px 0"><span class="chip-piso chip-piso-<?= $pp ?>"><?= $pp === 2 ? '2do piso' : '1er piso' ?></span><?php foreach ($l as $a): ?><span class="tm" style="margin:2px 2px 0 0;display:inline-block"><?= e(preg_replace('/^Zone_/i', '', $a)) ?></span><?php endforeach; ?></div><?php endforeach; ?></td>
       <td style="text-align:right;white-space:nowrap"><a class="btn btn-borde btn-sm" href="?ed=<?= $r['id'] ?>">Editar</a>
         <form method="post" style="display:inline"><?= csrf_campo() ?><input type="hidden" name="accion" value="activo"><input type="hidden" name="id" value="<?= $r['id'] ?>">
           <button class="btn btn-borde btn-sm"><?= $r['activo'] ? 'Ocultar' : 'Mostrar' ?></button></form></td></tr>
