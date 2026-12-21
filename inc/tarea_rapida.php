@@ -60,8 +60,8 @@ $tr_m = miembros_tareas();
 
 <!-- notas pegadas (las mismas de "Mis notas"): un panel a la derecha que se abre en cualquier pagina y no tapa lo que estas haciendo -->
 <dialog id="np-panel" aria-label="Mis notas" style="position:fixed;inset:70px 16px auto auto;margin:0;width:min(340px,calc(100% - 32px));max-height:calc(100dvh - 90px);overflow:auto;padding:12px;border:2px solid var(--cat,#ffcd11);border-radius:8px;background:var(--tarjeta,#151515);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.45);z-index:900">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-    <b style="flex:1">📝 Mis notas <small class="tenue" style="font-weight:normal">· solo las ves tú</small></b>
+  <div data-np-mover title="Arrastra para moverla" style="display:flex;align-items:center;gap:8px;margin:-12px -12px 10px;padding:12px 12px 8px;cursor:move;user-select:none;touch-action:none">
+    <b style="flex:1">⠿ 📝 Mis notas <small class="tenue" style="font-weight:normal">· solo las ves tú</small></b>
     <button type="button" class="btn btn-primario btn-sm" data-np-nueva>+ Nota</button>
     <button type="button" class="btn btn-borde btn-sm" data-np-cerrar aria-label="Cerrar">×</button>
   </div>
@@ -99,7 +99,7 @@ $tr_m = miembros_tareas();
   p.addEventListener('close', function () { recordar(false); });
   function abrir() {
     if (p.open) { p.close(); return; }
-    p.show(); recordar(true); lista.textContent = 'Cargando…';
+    p.show(); recordar(true); p.dispatchEvent(new Event('np-abierto')); lista.textContent = 'Cargando…';
     fetch('tareas.php?mis_notas=1', {headers: {Accept: 'application/json'}}).then(function (r) { return r.json(); }).then(function (l) {
       lista.textContent = ''; if (!l.length) nueva(); else l.forEach(function (n) { pintar(n); });
     });
@@ -110,6 +110,28 @@ $tr_m = miembros_tareas();
     if (e.target.closest('[data-np-nueva]')) nueva();
     if (e.target.closest('[data-np-cerrar]')) p.close();
   });
+  // moverla arrastrando la barra de arriba; se recuerda donde la dejaste
+  function ubicar(x, y) {
+    x = Math.max(0, Math.min(x, innerWidth - p.offsetWidth)); y = Math.max(0, Math.min(y, innerHeight - 60));
+    y = Math.min(y, innerHeight - 200);
+    p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.right = 'auto'; p.style.maxHeight = (innerHeight - y - 16) + 'px';
+    return [x, y];
+  }
+  try { var pos = JSON.parse(localStorage.getItem('np_pos') || 'null'); if (pos) p.addEventListener('np-abierto', function () { ubicar(pos[0], pos[1]); }); } catch (e) {}
+  var barra = p.querySelector('[data-np-mover]');
+  barra.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button')) return;
+    var r = p.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    barra.setPointerCapture(e.pointerId);
+    function mover(ev) { ubicar(ev.clientX - dx, ev.clientY - dy); }
+    function soltar(ev) {
+      barra.removeEventListener('pointermove', mover); barra.removeEventListener('pointerup', soltar);
+      var q = p.getBoundingClientRect(); try { localStorage.setItem('np_pos', JSON.stringify([q.left, q.top])); } catch (er) {}
+    }
+    barra.addEventListener('pointermove', mover); barra.addEventListener('pointerup', soltar);
+    e.preventDefault();
+  });
+  addEventListener('resize', function () { if (p.open && p.style.left) { var q = p.getBoundingClientRect(); ubicar(q.left, q.top); } });
   try { if (localStorage.getItem('np_abierto')) abrir(); } catch (e) {}
   document.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); abrir(); } if (e.key === 'Escape' && p.open) p.close(); });
 })();
