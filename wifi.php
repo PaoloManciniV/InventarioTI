@@ -125,8 +125,28 @@ require __DIR__ . '/inc/header.php';
 .maq-ctrl .sep { width: 1px; height: 22px; background: var(--borde); margin: 0 4px; }
 .maq-btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; }
 .maq-btn[aria-pressed="true"] { background: var(--cat); color: #000; border-color: var(--cat); font-weight: 600; }
-.maq-escena { perspective: 1800px; perspective-origin: 50% 0%; overflow: hidden; padding: 40px 0 30px; margin-bottom: -20px; }
-.maq { position: relative; width: min(100%, 980px); margin: 0 auto; aspect-ratio: 1151 / 756; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); transform: rotateX(56deg) rotateZ(-32deg) scale(.78); transform-origin: 50% 30%; }
+.maq-escena { perspective: 1800px; perspective-origin: 50% 0%; overflow: hidden; padding: 40px 0 30px; }
+.maq { --rx: 56deg; --rz: -32deg; --sc: .78; position: relative; width: min(100%, 980px); margin: 0 auto; aspect-ratio: 1151 / 756; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); transform: rotateX(var(--rx)) rotateZ(var(--rz)) scale(var(--sc)); transform-origin: 50% 45%; }
+.maq.girando, .maq.girando .ap .pin { transition: none; }
+.maq-escena { cursor: grab; touch-action: none; user-select: none; }
+.maq-escena:active { cursor: grabbing; }
+.maq-giro { display: flex; gap: 6px; justify-content: flex-end; position: relative; z-index: 5; }
+.maq-giro button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; font-size: 15px; }
+/* fachada: muros alrededor del 1er piso, como la bodega real (bloque gris abajo, lamina blanca arriba) */
+.muro { position: absolute; transform-style: preserve-3d; backface-visibility: visible; pointer-events: none;
+  background: linear-gradient(to bottom, #8f9396 0 22%, #6f7376 22% 23%, transparent 23%),
+              repeating-linear-gradient(to bottom, #f3f4f2 0 9px, #dfe1df 9px 10px);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); opacity: .93; }
+.muro.m-n, .muro.m-s { left: 0; width: 100%; height: var(--alto); transform-origin: 50% 0; transform: rotateX(90deg); }
+.muro.m-n { top: 0; } .muro.m-s { top: 100%; }
+.muro.m-o, .muro.m-e { top: 0; height: 100%; width: var(--alto); transform-origin: 0 50%; transform: rotateY(-90deg);
+  background: linear-gradient(to right, #8f9396 0 22%, #6f7376 22% 23%, transparent 23%), repeating-linear-gradient(to right, #f3f4f2 0 9px, #dfe1df 9px 10px); }
+.muro.m-o { left: 0; } .muro.m-e { left: 100%; }
+.muro .porton { position: absolute; top: 0; width: 6%; height: 52%; background: repeating-linear-gradient(to bottom, #9ea3a6 0 4px, #868b8e 4px 5px); border: 2px solid #f2c400; border-top: 0; }
+.muro .oficinas { position: absolute; top: 0; height: 100%; background: linear-gradient(#fff, #eef0ee); border-left: 3px solid #cfd2cf; border-right: 3px solid #cfd2cf; }
+.muro .ventanas { position: absolute; left: 6%; right: 6%; height: 18%; background: repeating-linear-gradient(to right, #2a4a63 0 26px, #cfd8de 26px 30px); border: 2px solid #b9c0c4; }
+.muro .letrero { position: absolute; top: 34%; transform: scale(-1, -1); padding: 2px 8px; background: #111; color: #ffcd11; font: 800 13px var(--mono); letter-spacing: 1px; border: 1px solid #ffcd11; white-space: nowrap; }
+.maq.sin-fachada .muro, .maq.plana .muro { display: none; }
 .maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
 .maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
 .maq .p2 { left: <?= (float)$sobre[0] ?>%; top: <?= (float)$sobre[1] ?>%; width: <?= (float)$sobre[2] ?>%; height: <?= (float)$sobre[3] ?>%; transform: translateZ(120px); background: var(--tarjeta); box-shadow: 0 0 0 2px var(--cat), 0 30px 50px rgba(0,0,0,.5); }
@@ -142,7 +162,7 @@ require __DIR__ . '/inc/header.php';
 .maq .p1 > .piso-nombre { color: #2f7cf6; }
 .maq .piso-nombre { position: absolute; left: 10px; top: -26px; font: 700 12px var(--mono); color: var(--cat); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
 .ap { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
-.ap .pin { position: absolute; left: -9px; bottom: 0; width: 18px; transform-origin: 50% 100%; transform: rotateZ(32deg) rotateX(-90deg); transform-style: preserve-3d; transition: transform .7s; }
+.ap .pin { position: absolute; left: -9px; bottom: 0; width: 18px; transform-origin: 50% 100%; transform: rotateZ(calc(var(--rz) * -1)) rotateX(-90deg); transform-style: preserve-3d; transition: transform .7s; }
 .ap .punto { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--cat); border: 3px solid #000; box-shadow: 0 0 0 0 rgba(255,205,17,.6); animation: ap-onda 2.4s infinite; cursor: pointer; }
 .ap .palo { display: block; width: 2px; height: 26px; margin: 0 auto; background: linear-gradient(var(--cat), transparent); }
 .ap .nombre-ap { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); white-space: nowrap; font: 600 11px var(--mono); background: rgba(0,0,0,.78); color: #fff; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
@@ -161,7 +181,7 @@ require __DIR__ . '/inc/header.php';
 .maq.plana .piso-nombre { top: 8px; left: 10px; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 4px; }
 .maq.moviendo .ap .punto { cursor: grab; animation: none; outline: 2px dashed var(--cat); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .maq, .maq .piso, .ap .pin { transition: none; } .ap .punto { animation: none; } }
-@media (max-width: 700px) { .maq { transform: rotateX(50deg) rotateZ(-28deg) scale(.95); } .ap .nombre-ap { display: none; } }
+@media (max-width: 700px) { .maq { --sc: .95; } .ap .nombre-ap { display: none; } }
 </style>
 <div class="tarjeta maq-caja">
   <h2 style="margin-bottom:8px">Mapa de la sede <small class="tenue" style="font-weight:normal;text-transform:none;letter-spacing:0">· dónde está cada AP</small></h2>
@@ -174,6 +194,7 @@ require __DIR__ . '/inc/header.php';
     <button type="button" class="maq-btn" data-red="" aria-pressed="true">Todas</button>
     <?php foreach ($redes as $r) if ($r['activo'] && aps_de_red($r['aps'])): ?><button type="button" class="maq-btn" data-red="<?= e($r['ssid']) ?>" aria-pressed="false"><?= e($r['ssid']) ?></button><?php endif; ?>
     <span class="sep"></span>
+    <button type="button" class="maq-btn" data-fachada aria-pressed="true" title="Mostrar u ocultar los muros de la bodega">Fachada</button>
     <button type="button" class="maq-btn" data-mover aria-pressed="false" title="Arrastra cada AP a su sitio: queda guardado">Mover APs</button>
   </div>
   <?php if (!$hay_planos): ?><div class="aviso">Falta subir los planos a <b>uploads/planos/</b> (piso1.png, piso2.png y maqueta.json). Mientras tanto se ve sin el dibujo.</div><?php endif; ?>
@@ -183,6 +204,16 @@ require __DIR__ . '/inc/header.php';
     <div class="piso p<?= $pi ?>" data-piso="<?= $pi ?>">
       <?php if ($hay_planos): ?><img src="wifi.php?plano=<?= $pi ?>" alt="" draggable="false"><?php endif; ?>
       <span class="piso-nombre"><?= $pi === 1 ? '1er piso' : '2do piso' ?></span>
+      <?php if ($pi === 1): $fz = $cfg['fachada'] ?? []; ?>
+      <div class="muro m-n" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px">
+        <div class="oficinas" style="left:<?= (float)$sobre[0] ?>%;width:<?= (float)$sobre[2] ?>%"><div class="ventanas" style="top:26%"></div><div class="ventanas" style="top:64%"></div></div>
+        <?php foreach (($fz['portones'] ?? [70, 84]) as $px): ?><div class="porton" style="left:<?= (float)$px ?>%"></div><?php endforeach; ?>
+        <div class="letrero" style="left:<?= (float)$sobre[0] + 1 ?>%">AGRO-COSTA</div>
+      </div>
+      <div class="muro m-s" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
+      <div class="muro m-o" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
+      <div class="muro m-e" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"><div class="porton" style="left:0;top:30%;width:52%;height:20%;border:2px solid #f2c400;border-left:0"></div></div>
+      <?php endif; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
         <div class="pin"><span class="nombre-ap"><?= e(preg_replace('/^Zone_/i', '', $m['nombre'])) ?></span><span class="punto" tabindex="0" role="button" aria-label="<?= e($m['nombre']) ?>"></span><span class="palo"></span>
@@ -192,6 +223,13 @@ require __DIR__ . '/inc/header.php';
     </div>
     <?php endforeach; ?>
   </div></div>
+  <div class="maq-giro" aria-label="Girar la maqueta">
+    <button type="button" data-giro="fachada" title="Ver la fachada de frente" style="width:auto;border-radius:999px;padding:0 12px;font-size:13px">Ver fachada</button>
+    <button type="button" data-giro="izq" title="Girar a la izquierda">⟲</button><button type="button" data-giro="der" title="Girar a la derecha">⟳</button>
+    <button type="button" data-giro="mas" title="Acercar">+</button><button type="button" data-giro="menos" title="Alejar">−</button>
+    <button type="button" data-giro="centro" title="Volver a la vista inicial">⌂</button>
+  </div>
+  <p class="tenue" style="font-size:12px;margin:4px 0 0">Arrastra la maqueta para girarla.</p>
 </div>
 <script>
 (function () {
@@ -226,6 +264,35 @@ require __DIR__ . '/inc/header.php';
       fetch('wifi.php', {method: 'POST', body: f, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && r.msg) alert(r.msg); }); }
     pt.addEventListener('pointermove', mov); pt.addEventListener('pointerup', fin);
   });
+  // girar la maqueta: arrastrar con el mouse o el dedo (solo en la vista 3D), y botones para girar y acercar
+  var escena = maq.parentNode, est = {rx: 56, rz: -32, sc: .78};
+  try { var g = JSON.parse(localStorage.getItem('maq_giro') || 'null'); if (g) est = g; } catch (e) {}
+  function aplicar() {
+    est.rx = Math.max(15, Math.min(85, est.rx)); est.sc = Math.max(.45, Math.min(1.8, est.sc));
+    maq.style.setProperty('--rx', est.rx + 'deg'); maq.style.setProperty('--rz', est.rz + 'deg'); maq.style.setProperty('--sc', est.sc);
+    try { localStorage.setItem('maq_giro', JSON.stringify(est)); } catch (e) {}
+  }
+  aplicar();
+  escena.addEventListener('pointerdown', function (e) {
+    if (maq.classList.contains('plana') || e.target.closest('.punto, .tip, a, button')) return;
+    var x0 = e.clientX, y0 = e.clientY, rz0 = est.rz, rx0 = est.rx;
+    escena.setPointerCapture(e.pointerId); maq.classList.add('girando');
+    function mov(ev) { est.rz = rz0 + (ev.clientX - x0) * .35; est.rx = rx0 - (ev.clientY - y0) * .25; aplicar(); }
+    function fin() { escena.removeEventListener('pointermove', mov); escena.removeEventListener('pointerup', fin); escena.removeEventListener('pointercancel', fin); maq.classList.remove('girando'); }
+    escena.addEventListener('pointermove', mov); escena.addEventListener('pointerup', fin); escena.addEventListener('pointercancel', fin);
+  });
+  document.querySelectorAll('[data-giro]').forEach(function (b) { b.addEventListener('click', function () {
+    var a = b.dataset.giro;
+    if (a === 'izq') est.rz -= 45; if (a === 'der') est.rz += 45; if (a === 'mas') est.sc += .12; if (a === 'menos') est.sc -= .12;
+    if (a === 'centro') est = {rx: 56, rz: -32, sc: .78};
+    if (a === 'fachada') est = {rx: 70, rz: 180, sc: .7};
+    if (maq.classList.contains('plana')) vista('3d');
+    aplicar();
+  }); });
+  var bf = document.querySelector('[data-fachada]');
+  function fachada(si) { bf.setAttribute('aria-pressed', si); maq.classList.toggle('sin-fachada', !si); try { localStorage.setItem('maq_fachada', si ? '1' : '0'); } catch (e) {} }
+  bf.addEventListener('click', function () { fachada(bf.getAttribute('aria-pressed') !== 'true'); });
+  try { if (localStorage.getItem('maq_fachada') === '0') fachada(false); } catch (e) {}
   try { var v = localStorage.getItem('maq_vista'); if (v) vista(v); } catch (e) {}
 })();
 </script>
