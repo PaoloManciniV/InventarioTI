@@ -94,9 +94,12 @@ $tr_m = miembros_tareas();
     alInicio ? lista.prepend(c) : lista.appendChild(c);
     return t;
   }
+  // queda abierto al pasar de un modulo a otro, hasta que lo cierres
+  function recordar(si) { try { si ? localStorage.setItem('np_abierto', '1') : localStorage.removeItem('np_abierto'); } catch (e) {} }
+  p.addEventListener('close', function () { recordar(false); });
   function abrir() {
     if (p.open) { p.close(); return; }
-    p.show(); lista.textContent = 'Cargando…';
+    p.show(); recordar(true); lista.textContent = 'Cargando…';
     fetch('tareas.php?mis_notas=1', {headers: {Accept: 'application/json'}}).then(function (r) { return r.json(); }).then(function (l) {
       lista.textContent = ''; if (!l.length) nueva(); else l.forEach(function (n) { pintar(n); });
     });
@@ -107,6 +110,7 @@ $tr_m = miembros_tareas();
     if (e.target.closest('[data-np-nueva]')) nueva();
     if (e.target.closest('[data-np-cerrar]')) p.close();
   });
+  try { if (localStorage.getItem('np_abierto')) abrir(); } catch (e) {}
   document.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); abrir(); } if (e.key === 'Escape' && p.open) p.close(); });
 })();
 </script>
