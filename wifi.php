@@ -107,6 +107,13 @@ $sobre = $cfg['piso2_sobre'] ?? [21.5, 0.5, 37, 32];
 // nombre del puesto -> ficha de la persona (se busca por nombre y apellido, sin tildes)
 function sin_tildes($t) { return mb_strtolower(strtr((string)$t, ['á'=>'a','é'=>'e','í'=>'i','ó'=>'o','ú'=>'u','Á'=>'a','É'=>'e','Í'=>'i','Ó'=>'o','Ú'=>'u','ñ'=>'n','Ñ'=>'n','ü'=>'u'])); }
 $gente_mapa = [];
+// impresoras del mapa -> su ficha en el inventario (por nombre o ubicacion), si no, a Impresoras
+$impresoras_mapa = [];
+foreach (($cfg['impresoras'] ?? []) as $im) {
+    $st = db()->prepare("SELECT i.id FROM items i JOIN categorias c ON c.id = i.categoria_id WHERE c.nombre LIKE 'Impresora%' AND i.estado <> 'baja' AND (i.nombre LIKE ? OR i.ubicacion LIKE ?) LIMIT 1");
+    $st->execute(['%' . $im['nombre'] . '%', '%' . $im['nombre'] . '%']);
+    if ($iid = $st->fetchColumn()) $impresoras_mapa[$im['nombre']] = (int)$iid;
+}
 if (!empty($cfg['puestos'])) {
     $gente = db()->query("SELECT c.id, c.nombre, c.cargo, c.area, (SELECT COUNT(*) FROM items i WHERE i.colaborador_id = c.id AND i.estado NOT IN ('baja','cedido')) equipos
         FROM colaboradores c WHERE c.activo = 1")->fetchAll();
@@ -194,6 +201,11 @@ a.mesa-nombre { pointer-events: auto; cursor: pointer; text-decoration: none; co
 a.mesa-nombre:hover { background: #fff; box-shadow: 0 0 0 .12cqw #ffcd11, 0 .3cqw .8cqw rgba(0,0,0,.4); z-index: 3; }
 a.mesa-nombre i { position: absolute; top: -.35cqw; right: -.35cqw; min-width: .7cqw; padding: 0 .12cqw; font: 700 .32cqw/.7cqw system-ui, sans-serif; background: #111; color: #ffcd11; border-radius: .35cqw; font-style: normal; }
 span.mesa-nombre { opacity: .85; }
+.mesa-imp { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .15cqw; padding: .1cqw .3cqw .1cqw .15cqw; border-radius: .3cqw; background: #1c5fd6; color: #fff !important; font: 700 .38cqw/1 system-ui, sans-serif; white-space: nowrap; text-decoration: none; box-shadow: 0 0 0 .06cqw rgba(0,0,0,.5); }
+.mesa-imp svg { width: .75cqw; height: .75cqw; flex: none; }
+.mesa-imp:hover { background: #fff; color: #1c5fd6 !important; z-index: 3; }
+.maq.exterior .mesa-imp { display: none; }
+.maq.moviendo .mesa-imp { cursor: grab; outline: 1px dashed #fff; }
 /* un piso de frente: se acerca con + / - y se mueve arrastrando */
 .maq-escena.plana { overflow: auto; max-height: 78vh; }
 .maq.plana { width: calc(min(100%, 980px) * var(--zp, 1)); margin: 0 auto; }
@@ -275,6 +287,9 @@ span.mesa-nombre { opacity: .85; }
       <?php $gm = $gente_mapa[$pu['nombre']] ?? null; ?>
       <<?= $gm ? 'a href="colaborador.php?id=' . (int)$gm['id'] . '" title="' . e($gm['nombre'] . ($gm['cargo'] || $gm['area'] ? ' · ' . trim($gm['cargo'] . ' ' . $gm['area']) : '') . ' · ' . $gm['equipos'] . ' equipo' . ($gm['equipos'] == 1 ? '' : 's') . ' a su nombre') . '"' : 'span' ?> class="mesa-nombre<?= $gm ? ' con-ficha' : '' ?>" data-clave="<?= e('puesto:' . $pu['nombre'] . '@' . $pu['x']) ?>" style="left:<?= (float)($pg['x'] ?? $pu['x']) ?>%;top:<?= (float)($pg['y'] ?? $pu['y']) ?>%<?= isset($pu['tam']) ? ';font-size:' . (0.48 * (float)$pu['tam']) . 'cqw' : '' ?>"><?= e($pn[0]) ?><?= isset($pn[1]) ? '<br>' . e($pn[1]) : '' ?><?= $gm ? '<i>' . (int)$gm['equipos'] . '</i>' : '' ?></<?= $gm ? 'a' : 'span' ?>>
       <?php endforeach; ?>
+      <?php foreach (($cfg['impresoras'] ?? []) as $im): $ig = $guardados['impresora:' . $im['nombre']] ?? null; if ((int)($ig['piso'] ?? $im['piso']) !== $pi) continue; $ii = $impresoras_mapa[$im['nombre']] ?? null; ?>
+      <a class="mesa-imp" data-clave="<?= e('impresora:' . $im['nombre']) ?>" href="<?= $ii ? 'item.php?id=' . (int)$ii : 'impresoras.php' ?>" title="<?= e('Impresora ' . $im['nombre'] . (!empty($im['nota']) ? ' · ' . $im['nota'] : '')) ?>" style="left:<?= (float)($ig['x'] ?? $im['x']) ?>%;top:<?= (float)($ig['y'] ?? $im['y']) ?>%"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg><span><?= e($im['nombre']) ?></span></a>
+      <?php endforeach; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
         <div class="pin"><span class="nombre-ap"><?= e(preg_replace('/^Zone_/i', '', $m['nombre'])) ?></span><span class="punto" tabindex="0" role="button" aria-label="<?= e($m['nombre']) ?>"></span><span class="palo"></span>
@@ -313,10 +328,10 @@ span.mesa-nombre { opacity: .85; }
     if (si && !maq.classList.contains('plana')) vista('1');
   }
   mover.addEventListener('click', function () { modoMover(mover.getAttribute('aria-pressed') !== 'true'); });
-  maq.addEventListener('click', function (e) { if (maq.classList.contains('moviendo') && e.target.closest('a.mesa-nombre')) e.preventDefault(); });
+  maq.addEventListener('click', function (e) { if (maq.classList.contains('moviendo') && e.target.closest('a.mesa-nombre, a.mesa-imp')) e.preventDefault(); });
   maq.addEventListener('pointerdown', function (e) {
-    var pt = e.target.closest('.punto, .mesa-nombre'); if (!pt || !maq.classList.contains('moviendo')) return;
-    var ap = pt.classList.contains('mesa-nombre') ? pt : pt.closest('.ap'), piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
+    var pt = e.target.closest('.punto, .mesa-nombre, .mesa-imp'); if (!pt || !maq.classList.contains('moviendo')) return;
+    var ap = pt.classList.contains('punto') ? pt.closest('.ap') : pt, piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
     function mov(ev) { var r = piso.getBoundingClientRect();
       ap.style.left = Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100)).toFixed(2) + '%';
       ap.style.top = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100)).toFixed(2) + '%'; }
