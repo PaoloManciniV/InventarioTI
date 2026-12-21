@@ -132,20 +132,45 @@ require __DIR__ . '/inc/header.php';
 .maq-escena:active { cursor: grabbing; }
 .maq-giro { display: flex; gap: 6px; justify-content: flex-end; position: relative; z-index: 5; }
 .maq-giro button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; font-size: 15px; }
-/* fachada: muros alrededor del 1er piso, como la bodega real (bloque gris abajo, lamina blanca arriba) */
-.muro { position: absolute; transform-style: preserve-3d; backface-visibility: visible; pointer-events: none;
-  background: linear-gradient(to bottom, #8f9396 0 22%, #6f7376 22% 23%, transparent 23%),
-              repeating-linear-gradient(to bottom, #f3f4f2 0 9px, #dfe1df 9px 10px);
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); opacity: .93; }
+/* la bodega por fuera, como en las fotos: lote con parqueadero, muro de bloque gris abajo y lamina blanca arriba,
+   techo a dos aguas con tragaluces, un porton tipo garaje y la entrada de vidrio de la sala de ventas.
+   "Por dentro": solo queda el muro bajo (para ver los AP); "Por fuera": muros completos y techo */
+.muro { position: absolute; transform-style: preserve-3d; pointer-events: none; background-color: #f1f2f0;
+  background-image: repeating-linear-gradient(to right, rgba(0,0,0,.07) 0 1px, transparent 1px 11px), linear-gradient(to bottom, rgba(0,0,0,.06), transparent 30%, rgba(0,0,0,.04));
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+.muro::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: var(--bloque, 30%); background-color: #8f9395;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 6px, rgba(0,0,0,.22) 6px 7px), repeating-linear-gradient(to right, transparent 0 14px, rgba(0,0,0,.16) 14px 15px);
+  border-bottom: 2px solid #777b7e; }
 .muro.m-n, .muro.m-s { left: 0; width: 100%; height: var(--alto); transform-origin: 50% 0; transform: rotateX(90deg); }
 .muro.m-n { top: 0; } .muro.m-s { top: 100%; }
 .muro.m-o, .muro.m-e { top: 0; height: 100%; width: var(--alto); transform-origin: 0 50%; transform: rotateY(-90deg);
-  background: linear-gradient(to right, #8f9396 0 22%, #6f7376 22% 23%, transparent 23%), repeating-linear-gradient(to right, #f3f4f2 0 9px, #dfe1df 9px 10px); }
+  background-image: repeating-linear-gradient(to bottom, rgba(0,0,0,.07) 0 1px, transparent 1px 11px); }
+.muro.m-o::before, .muro.m-e::before { width: var(--bloque, 30%); height: 100%; border-bottom: 0; border-right: 2px solid #777b7e;
+  background-image: repeating-linear-gradient(to right, transparent 0 6px, rgba(0,0,0,.22) 6px 7px), repeating-linear-gradient(to bottom, transparent 0 14px, rgba(0,0,0,.16) 14px 15px); }
 .muro.m-o { left: 0; } .muro.m-e { left: 100%; }
-.muro .porton { position: absolute; top: 0; width: 7%; height: 60%; background: repeating-linear-gradient(to bottom, #9ea3a6 0 4px, #868b8e 4px 5px); border: 2px solid #f2c400; border-top: 0; }
-.muro .vidrio { position: absolute; top: 0; width: 5%; height: 42%; background: linear-gradient(90deg, rgba(120,170,200,.85), rgba(190,220,235,.9) 45%, rgba(120,170,200,.85)); border: 3px solid #3b3f42; border-top: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
-.muro .vidrio::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #3b3f42; }
-.maq.sin-fachada .muro, .maq.plana .muro { display: none; }
+.muro .porton { position: absolute; top: 0; width: 8%; height: 58%; z-index: 1; background: repeating-linear-gradient(to bottom, #a3a7aa 0 5px, #8b8f92 5px 6px); box-shadow: -4px 0 0 #f2c400, 4px 0 0 #f2c400, inset 0 0 0 1px rgba(0,0,0,.3); }
+.muro .puerta { position: absolute; top: 0; width: 1.4%; height: 30%; z-index: 1; background: #5d6164; }
+.muro .vidrio { position: absolute; top: 0; width: 5%; height: 38%; z-index: 1; background: linear-gradient(100deg, #6f93a8, #c9dce6 40%, #7fa1b4 60%, #5f8296); box-shadow: inset 0 0 0 3px #2f3336; }
+.muro .vidrio::after { content: ''; position: absolute; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: #2f3336; }
+/* techo */
+.techo { position: absolute; left: -1%; top: -1%; width: 102%; height: 102%; pointer-events: none; transform: translateZ(var(--alto)); background-color: #d9dcdb;
+  background-image: linear-gradient(to bottom, rgba(255,255,255,.35) 0 49.6%, rgba(0,0,0,.25) 49.6% 50.4%, rgba(0,0,0,.08) 50.4%),
+    linear-gradient(to right, transparent 18%, rgba(255,255,255,.8) 18% 21%, transparent 21% 48%, rgba(255,255,255,.8) 48% 51%, transparent 51% 78%, rgba(255,255,255,.8) 78% 81%, transparent 81%),
+    repeating-linear-gradient(to right, rgba(0,0,0,.09) 0 2px, transparent 2px 9px);
+  box-shadow: inset 0 0 0 2px rgba(0,0,0,.25), 0 0 0 2px #bfc3c2; }
+/* lote: parqueadero adelante (lado de la fachada), con carros, reja y garita */
+.lote { position: absolute; left: -5%; width: 110%; top: -30%; height: 136%; transform: translateZ(-2px); pointer-events: none; border-radius: 4px;
+  background-color: #5a5e61; background-image: linear-gradient(#6b6f72, #5a5e61); box-shadow: 0 0 0 3px #3f4345, 0 30px 60px rgba(0,0,0,.4); }
+.lote .rayas { position: absolute; left: 4%; right: 30%; top: 6%; height: 12%; background: repeating-linear-gradient(to right, rgba(255,255,255,.75) 0 2px, transparent 2px 38px); }
+.lote .carro { position: absolute; width: 2.4%; height: 7%; border-radius: 30% / 18%; transform: translateZ(6px); box-shadow: 0 2px 0 rgba(0,0,0,.35), inset 0 -8px 0 rgba(0,0,0,.18), inset 0 8px 0 rgba(255,255,255,.18); }
+.lote .reja { position: absolute; left: 0; top: 0; width: 100%; height: 22px; transform-origin: 50% 0; transform: rotateX(90deg);
+  background: repeating-linear-gradient(to right, #cfd3d4 0 2px, transparent 2px 7px); border-bottom: 2px solid #cfd3d4; }
+.lote .garita { position: absolute; width: 3.5%; height: 6%; transform: translateZ(26px); background: #1b1d1f; box-shadow: 0 0 0 2px #2b2e30; }
+.lote .garita::after { content: 'AGRO-COSTA'; position: absolute; left: 6%; right: 6%; top: 34%; font: 800 6px var(--mono); color: #ffcd11; text-align: center; transform: rotate(180deg); }
+.maq:not(.exterior) .muro { --alto: 26px !important; --bloque: 100%; opacity: .9; }
+.maq:not(.exterior) .muro .porton, .maq:not(.exterior) .muro .vidrio, .maq:not(.exterior) .muro .puerta, .maq:not(.exterior) .techo, .maq:not(.exterior) .lote { display: none; }
+.maq.exterior .ap, .maq.exterior .p2, .maq.exterior .piso-nombre { visibility: hidden; }
+.maq.plana .muro, .maq.plana .techo, .maq.plana .lote { display: none; }
 .maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
 .maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
 .maq .p2 { left: <?= (float)$sobre[0] ?>%; top: <?= (float)$sobre[1] ?>%; width: <?= (float)$sobre[2] ?>%; height: <?= (float)$sobre[3] ?>%; transform: translateZ(120px); background: var(--tarjeta); box-shadow: 0 0 0 2px var(--cat), 0 30px 50px rgba(0,0,0,.5); }
@@ -193,7 +218,7 @@ require __DIR__ . '/inc/header.php';
     <button type="button" class="maq-btn" data-red="" aria-pressed="true">Todas</button>
     <?php foreach ($redes as $r) if ($r['activo'] && aps_de_red($r['aps'])): ?><button type="button" class="maq-btn" data-red="<?= e($r['ssid']) ?>" aria-pressed="false"><?= e($r['ssid']) ?></button><?php endif; ?>
     <span class="sep"></span>
-    <button type="button" class="maq-btn" data-fachada aria-pressed="true" title="Mostrar u ocultar los muros de la bodega">Fachada</button>
+    <button type="button" class="maq-btn" data-fachada aria-pressed="false" title="Ver la bodega por fuera: muros, techo y parqueadero">Ver por fuera</button>
     <button type="button" class="maq-btn" data-mover aria-pressed="false" title="Arrastra cada AP a su sitio: queda guardado">Mover APs</button>
   </div>
   <?php if (!$hay_planos): ?><div class="aviso">Falta subir los planos a <b>uploads/planos/</b> (piso1.png, piso2.png y maqueta.json). Mientras tanto se ve sin el dibujo.</div><?php endif; ?>
@@ -204,13 +229,20 @@ require __DIR__ . '/inc/header.php';
       <?php if ($hay_planos): ?><img src="wifi.php?plano=<?= $pi ?>" alt="" draggable="false"><?php endif; ?>
       <span class="piso-nombre"><?= $pi === 1 ? '1er piso' : '2do piso' ?></span>
       <?php if ($pi === 1): $fz = $cfg['fachada'] ?? []; ?>
-      <div class="muro m-n" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px">
-        <div class="porton" style="left:<?= (float)($fz['porton'] ?? 12) ?>%" title="Portón"></div>
+      <?php $alto = (int)($fz['alto'] ?? 150); $porton = (float)($fz['porton'] ?? 12); ?>
+      <div class="lote">
+        <div class="reja"></div><div class="rayas"></div>
+        <?php foreach ([[8, '#e8e8e8'], [11, '#c62828'], [14, '#ececec'], [17, '#2b2b2b'], [20, '#bdbdbd'], [23, '#f4f4f4'], [29, '#3a3a3a'], [32, '#d9d9d9'], [38, '#9e9e9e'], [44, '#ffffff'], [50, '#263238'], [56, '#e0e0e0']] as [$cx, $cc]): ?><div class="carro" style="left:<?= $cx ?>%;top:8%;background:<?= $cc ?>"></div><?php endforeach; ?>
+        <div class="garita" style="left:<?= $porton + 9 ?>%;top:5%"></div>
+      </div>
+      <div class="muro m-n" style="--alto:<?= $alto ?>px">
+        <div class="porton" style="left:<?= $porton ?>%" title="Portón"></div><div class="puerta" style="left:<?= $porton + 10 ?>%"></div>
         <div class="vidrio" style="left:<?= (float)($fz['vidrio'] ?? 33) ?>%" title="Entrada de vidrio · sala de ventas"></div>
       </div>
-      <div class="muro m-s" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
-      <div class="muro m-o" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
-      <div class="muro m-e" style="--alto:<?= (int)($fz['alto'] ?? 150) ?>px"></div>
+      <div class="muro m-s" style="--alto:<?= $alto ?>px"></div>
+      <div class="muro m-o" style="--alto:<?= $alto ?>px"></div>
+      <div class="muro m-e" style="--alto:<?= $alto ?>px"></div>
+      <div class="techo" style="--alto:<?= $alto ?>px"></div>
       <?php endif; ?>
       <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
       <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
@@ -222,7 +254,7 @@ require __DIR__ . '/inc/header.php';
     <?php endforeach; ?>
   </div></div>
   <div class="maq-giro" aria-label="Girar la maqueta">
-    <button type="button" data-giro="fachada" title="Ver la fachada de frente" style="width:auto;border-radius:999px;padding:0 12px;font-size:13px">Ver fachada</button>
+    <button type="button" data-giro="fachada" title="Ver la bodega por fuera, desde el parqueadero" style="width:auto;border-radius:999px;padding:0 12px;font-size:13px">Ver fachada</button>
     <button type="button" data-giro="izq" title="Girar a la izquierda">⟲</button><button type="button" data-giro="der" title="Girar a la derecha">⟳</button>
     <button type="button" data-giro="mas" title="Acercar">+</button><button type="button" data-giro="menos" title="Alejar">−</button>
     <button type="button" data-giro="centro" title="Volver a la vista inicial">⌂</button>
@@ -279,18 +311,19 @@ require __DIR__ . '/inc/header.php';
     function fin() { escena.removeEventListener('pointermove', mov); escena.removeEventListener('pointerup', fin); escena.removeEventListener('pointercancel', fin); maq.classList.remove('girando'); }
     escena.addEventListener('pointermove', mov); escena.addEventListener('pointerup', fin); escena.addEventListener('pointercancel', fin);
   });
+  var bf = document.querySelector('[data-fachada]');
   document.querySelectorAll('[data-giro]').forEach(function (b) { b.addEventListener('click', function () {
     var a = b.dataset.giro;
     if (a === 'izq') est.rz -= 45; if (a === 'der') est.rz += 45; if (a === 'mas') est.sc += .12; if (a === 'menos') est.sc -= .12;
     if (a === 'centro') est = {rx: 56, rz: -32, sc: .78};
-    if (a === 'fachada') est = {rx: 70, rz: 180, sc: .7};
+    if (a === 'fachada') { est = {rx: 66, rz: 160, sc: .66}; fachada(true); }
+    if (a === 'centro') fachada(false);
     if (maq.classList.contains('plana')) vista('3d');
     aplicar();
   }); });
-  var bf = document.querySelector('[data-fachada]');
-  function fachada(si) { bf.setAttribute('aria-pressed', si); maq.classList.toggle('sin-fachada', !si); try { localStorage.setItem('maq_fachada', si ? '1' : '0'); } catch (e) {} }
+  // por fuera: muros completos, techo y parqueadero (los AP se esconden); por dentro: muro bajo y se ven los AP
+  function fachada(si) { bf.setAttribute('aria-pressed', si); bf.textContent = si ? 'Ver por dentro' : 'Ver por fuera'; maq.classList.toggle('exterior', si); }
   bf.addEventListener('click', function () { fachada(bf.getAttribute('aria-pressed') !== 'true'); });
-  try { if (localStorage.getItem('maq_fachada') === '0') fachada(false); } catch (e) {}
   try { var v = localStorage.getItem('maq_vista'); if (v) vista(v); } catch (e) {}
 })();
 </script>
