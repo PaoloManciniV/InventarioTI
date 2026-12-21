@@ -9,6 +9,11 @@ requiere_modulo('tareas');
 $yo = (int)usuario()['id'];
 $miembros = miembros_tareas();
 $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+if (isset($_GET['mis_notas'])) {
+    $st = db()->prepare('SELECT id, texto, color, fijada FROM notas_personales WHERE usuario_id = ? ORDER BY fijada DESC, actualizado DESC, id DESC');
+    $st->execute([$yo]);
+    header('Content-Type: application/json; charset=utf-8'); echo json_encode($st->fetchAll(), JSON_UNESCAPED_UNICODE); exit;
+}
 if (isset($_GET['sugerencias'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(array_values(lista_sugerencias(tipos_tarea())), JSON_UNESCAPED_UNICODE); exit; }
 
 function volver($msg = null, $tipo = 'ok', $extra = '') {
@@ -165,7 +170,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($acc === 'np_nueva') {
             db()->prepare('INSERT INTO notas_personales (usuario_id, texto, color, actualizado) VALUES (?, ?, ?, NOW())')
                 ->execute([$yo, trim($_POST['texto'] ?? '') ?: null, 'amarillo']);
-            volver(null, 'ok', '#n' . db()->lastInsertId());
+            $nid = (int)db()->lastInsertId();
+            if ($json) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'id' => $nid]); exit; }
+            volver(null, 'ok', '#n' . $nid);
         }
         $colores = ['amarillo', 'verde', 'azul', 'rosa', 'gris'];
         if ($acc === 'np_guardar') {

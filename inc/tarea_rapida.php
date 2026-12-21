@@ -57,3 +57,56 @@ $tr_m = miembros_tareas();
   });
 })();
 </script>
+
+<!-- notas pegadas (las mismas de "Mis notas"): un panel a la derecha que se abre en cualquier pagina y no tapa lo que estas haciendo -->
+<dialog id="np-panel" aria-label="Mis notas" style="position:fixed;inset:70px 16px auto auto;margin:0;width:min(340px,calc(100% - 32px));max-height:calc(100dvh - 90px);overflow:auto;padding:12px;border:2px solid var(--cat,#ffcd11);border-radius:8px;background:var(--tarjeta,#151515);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.45);z-index:900">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+    <b style="flex:1">📝 Mis notas <small class="tenue" style="font-weight:normal">· solo las ves tú</small></b>
+    <button type="button" class="btn btn-primario btn-sm" data-np-nueva>+ Nota</button>
+    <button type="button" class="btn btn-borde btn-sm" data-np-cerrar aria-label="Cerrar">×</button>
+  </div>
+  <div id="np-lista" style="display:flex;flex-direction:column;gap:10px"></div>
+  <a href="tareas.php?vista=notas" class="tenue" style="display:block;margin-top:10px;font-size:12px">Ver en grande</a>
+</dialog>
+<script>
+(function () {
+  var p = document.getElementById('np-panel'); if (!p || !p.show) return;
+  var lista = document.getElementById('np-lista'), csrf = '<?= csrf() ?>';
+  var fondos = {amarillo: '#fff4a8', verde: '#c8f2c2', azul: '#c4e1ff', rosa: '#ffd0e0', gris: '#e3e3e3'};
+  function post(datos) {
+    var f = new FormData(); f.append('csrf', csrf); for (var k in datos) f.append(k, datos[k]);
+    return fetch('tareas.php', {method: 'POST', body: f, headers: {Accept: 'application/json'}, credentials: 'same-origin'}).then(function (r) { return r.json(); });
+  }
+  function pintar(n, alInicio) {
+    var c = document.createElement('div');
+    c.style.cssText = 'background:' + (fondos[n.color] || fondos.amarillo) + ';color:#1d1d1d;border-radius:4px;padding:8px;box-shadow:0 4px 10px rgba(0,0,0,.3)';
+    var t = document.createElement('textarea');
+    t.value = n.texto || ''; t.placeholder = 'Escribe aquí…'; t.rows = 4;
+    t.style.cssText = 'width:100%;border:0;background:transparent;color:inherit;resize:vertical;font:inherit;outline:none;padding:0';
+    var pie = document.createElement('div'); pie.style.cssText = 'display:flex;justify-content:space-between;font-size:11px;opacity:.7;margin-top:4px';
+    var est = document.createElement('span'); var b = document.createElement('button');
+    b.type = 'button'; b.textContent = '🗑'; b.title = 'Borrar'; b.style.cssText = 'border:0;background:none;cursor:pointer';
+    pie.appendChild(est); pie.appendChild(b); c.appendChild(t); c.appendChild(pie);
+    var h;
+    t.addEventListener('input', function () { est.textContent = 'Escribiendo…'; clearTimeout(h);
+      h = setTimeout(function () { post({accion: 'np_guardar', id: n.id, texto: t.value}).then(function () { est.textContent = 'Guardada'; }).catch(function () { est.textContent = 'No se guardó'; }); }, 700); });
+    b.addEventListener('click', function () { if (!confirm('¿Borrar esta nota?')) return; post({accion: 'np_borrar', id: n.id}).then(function () { c.remove(); }); });
+    alInicio ? lista.prepend(c) : lista.appendChild(c);
+    return t;
+  }
+  function abrir() {
+    if (p.open) { p.close(); return; }
+    p.show(); lista.textContent = 'Cargando…';
+    fetch('tareas.php?mis_notas=1', {headers: {Accept: 'application/json'}}).then(function (r) { return r.json(); }).then(function (l) {
+      lista.textContent = ''; if (!l.length) nueva(); else l.forEach(function (n) { pintar(n); });
+    });
+  }
+  function nueva() { post({accion: 'np_nueva', texto: ''}).then(function (r) { if (r.id) pintar({id: r.id, texto: '', color: 'amarillo'}, true).focus(); }); }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-notas-panel]')) { e.preventDefault(); abrir(); }
+    if (e.target.closest('[data-np-nueva]')) nueva();
+    if (e.target.closest('[data-np-cerrar]')) p.close();
+  });
+  document.addEventListener('keydown', function (e) { if (e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); abrir(); } if (e.key === 'Escape' && p.open) p.close(); });
+})();
+</script>
