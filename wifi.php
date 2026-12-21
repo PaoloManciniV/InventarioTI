@@ -204,7 +204,7 @@ span.mesa-nombre { opacity: .85; }
 .mesa-imp { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: .15cqw; padding: .1cqw .3cqw .1cqw .15cqw; border-radius: .3cqw; background: #1c5fd6; color: #fff !important; font: 700 .38cqw/1 system-ui, sans-serif; white-space: nowrap; text-decoration: none; box-shadow: 0 0 0 .06cqw rgba(0,0,0,.5); }
 .mesa-imp svg { width: .75cqw; height: .75cqw; flex: none; }
 .mesa-imp:hover { background: #fff; color: #1c5fd6 !important; z-index: 3; }
-.maq.exterior .mesa-imp { display: none; }
+.maq.exterior .mesa-imp, .maq.sin-impresoras .mesa-imp, .maq.sin-aps .ap { display: none; }
 .maq.moviendo .mesa-imp { cursor: grab; outline: 1px dashed #fff; }
 /* un piso de frente: se acerca con + / - y se mueve arrastrando */
 .maq-escena.plana { overflow: auto; max-height: 78vh; }
@@ -256,6 +256,11 @@ span.mesa-nombre { opacity: .85; }
     <span class="tenue" style="font-size:12px">Red:</span>
     <button type="button" class="maq-btn" data-red="" aria-pressed="true">Todas</button>
     <?php foreach ($redes as $r) if ($r['activo'] && aps_de_red($r['aps'])): ?><button type="button" class="maq-btn" data-red="<?= e($r['ssid']) ?>" aria-pressed="false"><?= e($r['ssid']) ?></button><?php endif; ?>
+    <span class="sep"></span>
+    <span class="tenue" style="font-size:12px">Mostrar:</span>
+    <button type="button" class="maq-btn" data-capa="aps" aria-pressed="true">APs</button>
+    <button type="button" class="maq-btn" data-capa="nombres" aria-pressed="true">Personas</button>
+    <button type="button" class="maq-btn" data-capa="impresoras" aria-pressed="true">Impresoras</button>
     <span class="sep"></span>
     <button type="button" class="maq-btn" data-fachada aria-pressed="false" title="Ver la bodega por fuera: muros, techo y parqueadero">Ver por fuera</button>
     <button type="button" class="maq-btn" data-mover aria-pressed="false" title="Arrastra cada AP a su sitio: queda guardado">Mover APs</button>
@@ -398,6 +403,12 @@ span.mesa-nombre { opacity: .85; }
   // por fuera: muros completos, techo y parqueadero (los AP se esconden); por dentro: muro bajo y se ven los AP
   function fachada(si) { bf.setAttribute('aria-pressed', si); bf.textContent = si ? 'Ver por dentro' : 'Ver por fuera'; maq.classList.toggle('exterior', si); }
   bf.addEventListener('click', function () { fachada(bf.getAttribute('aria-pressed') !== 'true'); });
+  // capas: APs, personas e impresoras se prenden y apagan por separado (y se recuerda)
+  document.querySelectorAll('[data-capa]').forEach(function (b) {
+    function poner(si) { b.setAttribute('aria-pressed', si); maq.classList.toggle('sin-' + b.dataset.capa, !si); try { localStorage.setItem('maq_capa_' + b.dataset.capa, si ? '1' : '0'); } catch (e) {} }
+    b.addEventListener('click', function () { poner(b.getAttribute('aria-pressed') !== 'true'); });
+    try { if (localStorage.getItem('maq_capa_' + b.dataset.capa) === '0') poner(false); } catch (e) {}
+  });
   try { var v = localStorage.getItem('maq_vista'); if (v) vista(v); } catch (e) {}
 })();
 </script>
