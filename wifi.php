@@ -4,10 +4,44 @@ require __DIR__ . '/config.php';
 requiere_admin();
 requiere_modulo('wifi');
 
+// maqueta de la sede: los planos y la ubicacion por defecto de los AP viven en uploads/planos (no van al repo)
+$dir_planos = __DIR__ . '/uploads/planos';
+if (isset($_GET['plano'])) {
+    $f = $dir_planos . '/piso' . ((int)$_GET['plano'] === 2 ? 2 : 1) . '.png';
+    if (!is_file($f)) { http_response_code(404); exit; }
+    header('Content-Type: image/png'); header('Cache-Control: private, max-age=86400'); readfile($f); exit;
+}
+function aps_mapa_ok() {
+    static $ok = null;
+    if ($ok === null) { try { db()->query('SELECT 1 FROM wifi_aps_mapa LIMIT 1'); $ok = true; } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+// "1er piso: Zone_A, Zone_B 2do piso: Zone_C" -> [['Zone_A', 1], ['Zone_B', 1], ['Zone_C', 2]]
+function aps_de_red($txt) {
+    $r = [];
+    $piso = 1;
+    foreach (preg_split('/(\d)\s*(?:er|do|ro|to)?\s*piso\s*:/iu', (string)$txt, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $parte) {
+        if ($i % 2 === 1) { $piso = (int)$parte === 2 ? 2 : 1; continue; }
+        foreach (preg_split('/[,;\n]+/', $parte) as $a) { $a = trim($a); if ($a !== '') $r[] = [$a, $piso]; }
+    }
+    return $r;
+}
+
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_csrf();
     $id = (int)($_POST['id'] ?? 0);
+    if (($_POST['accion'] ?? '') === 'mapa') {
+        // se movio un AP en la maqueta: se guarda donde quedo (en % del plano de su piso)
+        header('Content-Type: application/json; charset=utf-8');
+        if (!aps_mapa_ok()) { echo json_encode(['ok' => false, 'msg' => 'Falta correr el SQL 84']); exit; }
+        $nom = mb_substr(trim($_POST['nombre'] ?? ''), 0, 80);
+        $x = max(0, min(100, (float)($_POST['x'] ?? 0))); $y = max(0, min(100, (float)($_POST['y'] ?? 0)));
+        $piso = (int)($_POST['piso'] ?? 1) === 2 ? 2 : 1;
+        if ($nom === '') { echo json_encode(['ok' => false]); exit; }
+        db()->prepare('INSERT INTO wifi_aps_mapa (nombre, piso, x, y) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE piso = VALUES(piso), x = VALUES(x), y = VALUES(y)')->execute([$nom, $piso, $x, $y]);
+        echo json_encode(['ok' => true]); exit;
+    }
     if (($_POST['accion'] ?? '') === 'activo') {
         $st = db()->prepare('SELECT activo FROM wifi_redes WHERE id = ?');
         $st->execute([$id]);
@@ -47,6 +81,29 @@ $ed = (int)($_GET['ed'] ?? 0);
 $edit = $ed ? current(array_filter($redes, fn($r) => (int)$r['id'] === $ed)) : null;
 $aps = db()->query("SELECT i.*, (SELECT nombre FROM categorias WHERE id = i.categoria_id) categoria FROM items i
     JOIN categorias c ON c.id = i.categoria_id WHERE c.nombre = 'Access point' AND i.estado <> 'baja' ORDER BY i.etiqueta")->fetchAll();
+// los AP de la maqueta: salen de "APs que la emiten" de cada red activa
+$cfg = is_file($dir_planos . '/maqueta.json') ? (json_decode((string)file_get_contents($dir_planos . '/maqueta.json'), true) ?: []) : [];
+$hay_planos = is_file($dir_planos . '/piso1.png');
+$guardados = aps_mapa_ok() ? db()->query('SELECT nombre, piso, x, y FROM wifi_aps_mapa')->fetchAll(PDO::FETCH_UNIQUE) : [];
+$mapa = [];
+foreach ($redes as $r) {
+    if (!$r['activo']) continue;
+    foreach (aps_de_red($r['aps']) as [$nom, $piso]) {
+        $mapa[$nom] ??= ['nombre' => $nom, 'piso' => $piso, 'redes' => []];
+        $mapa[$nom]['redes'][] = $r['ssid'];
+    }
+}
+$i = 0;
+foreach ($mapa as $nom => &$m) {
+    $pos = $guardados[$nom] ?? ($cfg['aps'][$nom] ?? null);
+    if ($pos) { $m['piso'] = (int)$pos['piso']; $m['x'] = (float)$pos['x']; $m['y'] = (float)$pos['y']; }
+    else { $m['x'] = 10 + ($i % 6) * 15; $m['y'] = 85; $m['sin_ubicar'] = true; }   // sin ubicar: en fila abajo, para arrastrarlos
+    $i++;
+    // si es un equipo del inventario, se muestra su IP
+    foreach ($aps as $a) if (strcasecmp((string)$a['nombre'], $nom) === 0 || strcasecmp((string)$a['ubicacion'], $nom) === 0 || strcasecmp((string)$a['hostname'], $nom) === 0) { $m['ip'] = $a['ip']; $m['item'] = (int)$a['id']; $m['estado'] = $a['estado']; }
+}
+unset($m);
+$sobre = $cfg['piso2_sobre'] ?? [21.5, 0.5, 37, 32];
 $log = db()->query('SELECT l.*, u.nombre FROM claves_log l LEFT JOIN usuarios u ON u.id = l.usuario_id ORDER BY l.id DESC LIMIT 15')->fetchAll();
 
 $titulo = 'Redes WiFi';
@@ -58,13 +115,123 @@ require __DIR__ . '/inc/header.php';
 <?php if (!llave_app()): ?><div class="aviso aviso-error">Falta APP_KEY en el .env. Sin eso no se pueden guardar ni leer claves.</div><?php endif; ?>
 <?php if ($error): ?><div class="aviso aviso-error"><?= e($error) ?></div><?php endif; ?>
 
+<?php if ($mapa): ?>
+<style>
+.maq-caja { padding: 14px 16px 6px; }
+.maq-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.maq-ctrl .sep { width: 1px; height: 22px; background: var(--borde); margin: 0 4px; }
+.maq-btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; }
+.maq-btn[aria-pressed="true"] { background: var(--cat); color: #000; border-color: var(--cat); font-weight: 600; }
+.maq-escena { perspective: 1800px; perspective-origin: 50% 0%; overflow: hidden; padding: 40px 0 30px; margin-bottom: -20px; }
+.maq { position: relative; width: min(100%, 980px); margin: 0 auto; aspect-ratio: 1151 / 756; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); transform: rotateX(56deg) rotateZ(-32deg) scale(.78); transform-origin: 50% 30%; }
+.maq .piso { position: absolute; transform-style: preserve-3d; border-radius: 6px; transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .4s, left .5s, top .5s, width .5s, height .5s; }
+.maq .p1 { inset: 0; background: var(--tarjeta); box-shadow: 0 0 0 2px var(--borde), 18px 22px 40px rgba(0,0,0,.45); }
+.maq .p2 { left: <?= (float)$sobre[0] ?>%; top: <?= (float)$sobre[1] ?>%; width: <?= (float)$sobre[2] ?>%; height: <?= (float)$sobre[3] ?>%; transform: translateZ(120px); background: var(--tarjeta); box-shadow: 0 0 0 2px var(--cat), 0 30px 50px rgba(0,0,0,.5); }
+.maq:not(.plana) .p2:hover { background: transparent; box-shadow: 0 0 0 2px var(--cat); }
+.maq:not(.plana) .p2:hover > img { opacity: .12; }
+.maq .p2::after { content: ''; position: absolute; inset: 0; transform: translateZ(-120px); background: rgba(255,205,17,.06); border: 1px dashed var(--cat-linea); border-radius: 6px; pointer-events: none; }
+.maq .piso > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; border-radius: 6px; filter: invert(.9) hue-rotate(180deg) contrast(.9); opacity: .85; pointer-events: none; user-select: none; }
+:root[data-tema="claro"] .maq .piso > img { filter: none; opacity: .9; }
+.maq .piso-nombre { position: absolute; left: 10px; top: -26px; font: 600 12px var(--mono); color: var(--cat); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
+.ap { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.ap .pin { position: absolute; left: -9px; bottom: 0; width: 18px; transform-origin: 50% 100%; transform: rotateZ(32deg) rotateX(-90deg); transform-style: preserve-3d; transition: transform .7s; }
+.ap .punto { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--cat); border: 3px solid #000; box-shadow: 0 0 0 0 rgba(255,205,17,.6); animation: ap-onda 2.4s infinite; cursor: pointer; }
+.ap .palo { display: block; width: 2px; height: 26px; margin: 0 auto; background: linear-gradient(var(--cat), transparent); }
+.ap .nombre-ap { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); white-space: nowrap; font: 600 11px var(--mono); background: rgba(0,0,0,.78); color: #fff; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.ap.apagado .punto { background: #555; animation: none; } .ap.apagado .nombre-ap, .ap.apagado .palo { opacity: .35; }
+.ap.sin-ubicar .punto { background: #ff5f56; }
+.ap .tip { display: none; position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); min-width: 190px; background: var(--tarjeta); color: var(--texto); border: 1px solid var(--cat); border-radius: 6px; padding: 8px 10px; font-size: 12px; z-index: 5; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+.ap:hover .tip, .ap:focus-within .tip { display: block; }
+@keyframes ap-onda { 0% { box-shadow: 0 0 0 0 rgba(255,205,17,.55); } 100% { box-shadow: 0 0 0 16px rgba(255,205,17,0); } }
+/* un solo piso: plano, de frente y grande */
+.maq.plana { transform: none; aspect-ratio: auto; }
+.maq.plana .piso { position: relative; inset: auto; left: 0; top: 0; width: 100%; transform: none; aspect-ratio: 1151 / 756; box-shadow: 0 0 0 2px var(--borde); }
+.maq.plana .p2 { aspect-ratio: 1320 / 742; }
+.maq.plana .p2::after { display: none; }
+.maq.plana .piso[hidden] { display: none; }
+.maq.plana .ap .pin { transform: none; }
+.maq.plana .piso-nombre { top: 8px; left: 10px; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 4px; }
+.maq.moviendo .ap .punto { cursor: grab; animation: none; outline: 2px dashed var(--cat); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .maq, .maq .piso, .ap .pin { transition: none; } .ap .punto { animation: none; } }
+@media (max-width: 700px) { .maq { transform: rotateX(50deg) rotateZ(-28deg) scale(.95); } .ap .nombre-ap { display: none; } }
+</style>
+<div class="tarjeta maq-caja">
+  <h2 style="margin-bottom:8px">Mapa de la sede <small class="tenue" style="font-weight:normal;text-transform:none;letter-spacing:0">· dónde está cada AP</small></h2>
+  <div class="maq-ctrl" role="toolbar" aria-label="Vista del mapa">
+    <button type="button" class="maq-btn" data-vista="3d" aria-pressed="true">Maqueta 3D</button>
+    <button type="button" class="maq-btn" data-vista="1" aria-pressed="false">1er piso</button>
+    <button type="button" class="maq-btn" data-vista="2" aria-pressed="false">2do piso</button>
+    <span class="sep"></span>
+    <span class="tenue" style="font-size:12px">Red:</span>
+    <button type="button" class="maq-btn" data-red="" aria-pressed="true">Todas</button>
+    <?php foreach ($redes as $r) if ($r['activo'] && aps_de_red($r['aps'])): ?><button type="button" class="maq-btn" data-red="<?= e($r['ssid']) ?>" aria-pressed="false"><?= e($r['ssid']) ?></button><?php endif; ?>
+    <span class="sep"></span>
+    <button type="button" class="maq-btn" data-mover aria-pressed="false" title="Arrastra cada AP a su sitio: queda guardado">Mover APs</button>
+  </div>
+  <?php if (!$hay_planos): ?><div class="aviso">Falta subir los planos a <b>uploads/planos/</b> (piso1.png, piso2.png y maqueta.json). Mientras tanto se ve sin el dibujo.</div><?php endif; ?>
+  <?php if (!aps_mapa_ok()): ?><div class="tenue" style="font-size:12px">Para poder mover los AP y que quede guardado, corre el SQL 84.</div><?php endif; ?>
+  <div class="maq-escena"><div class="maq" id="maq">
+    <?php foreach ([1, 2] as $pi): ?>
+    <div class="piso p<?= $pi ?>" data-piso="<?= $pi ?>">
+      <?php if ($hay_planos): ?><img src="wifi.php?plano=<?= $pi ?>" alt="" draggable="false"><?php endif; ?>
+      <span class="piso-nombre"><?= $pi === 1 ? '1er piso' : '2do piso' ?></span>
+      <?php foreach ($mapa as $m) if ($m['piso'] === $pi): $off = isset($m['estado']) && !in_array($m['estado'], ['asignado', 'instalado', 'disponible'], true); ?>
+      <div class="ap<?= !empty($m['sin_ubicar']) ? ' sin-ubicar' : '' ?>" style="left:<?= $m['x'] ?>%;top:<?= $m['y'] ?>%" data-nombre="<?= e($m['nombre']) ?>" data-redes="<?= e(implode('|', $m['redes'])) ?>">
+        <div class="pin"><span class="nombre-ap"><?= e(preg_replace('/^Zone_/i', '', $m['nombre'])) ?></span><span class="punto" tabindex="0" role="button" aria-label="<?= e($m['nombre']) ?>"></span><span class="palo"></span>
+          <div class="tip"><b><?= e($m['nombre']) ?></b><br><?= $pi === 1 ? '1er piso' : '2do piso' ?><?= !empty($m['ip']) ? ' · <span class="mono">' . e($m['ip']) . '</span>' : '' ?><br>Emite: <?= e(implode(', ', $m['redes'])) ?><?= !empty($m['sin_ubicar']) ? '<br><b style="color:var(--rojo)">Sin ubicar: usa "Mover APs"</b>' : '' ?><?= !empty($m['item']) ? '<br><a href="item.php?id=' . $m['item'] . '">Ver ficha</a>' : '' ?></div></div>
+      </div>
+      <?php endif; ?>
+    </div>
+    <?php endforeach; ?>
+  </div></div>
+</div>
+<script>
+(function () {
+  var maq = document.getElementById('maq'); if (!maq) return;
+  var botonesV = document.querySelectorAll('[data-vista]'), botonesR = document.querySelectorAll('[data-red]'), mover = document.querySelector('[data-mover]');
+  function vista(v) {
+    botonesV.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.vista === v); });
+    maq.classList.toggle('plana', v !== '3d');
+    maq.querySelectorAll('.piso').forEach(function (p) { p.hidden = v !== '3d' && p.dataset.piso !== v; });
+    try { localStorage.setItem('maq_vista', v); } catch (e) {}
+  }
+  botonesV.forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.vista === '3d' && mover.getAttribute('aria-pressed') === 'true') modoMover(false); vista(b.dataset.vista); }); });
+  botonesR.forEach(function (b) { b.addEventListener('click', function () {
+    botonesR.forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    maq.querySelectorAll('.ap').forEach(function (a) { a.classList.toggle('apagado', !!b.dataset.red && a.dataset.redes.split('|').indexOf(b.dataset.red) < 0); });
+  }); });
+  // mover: solo en un piso de frente; arrastras el punto y se guarda al soltar
+  function modoMover(si) {
+    mover.setAttribute('aria-pressed', si); maq.classList.toggle('moviendo', si);
+    if (si && !maq.classList.contains('plana')) vista('1');
+  }
+  mover.addEventListener('click', function () { modoMover(mover.getAttribute('aria-pressed') !== 'true'); });
+  maq.addEventListener('pointerdown', function (e) {
+    var pt = e.target.closest('.punto'); if (!pt || !maq.classList.contains('moviendo')) return;
+    var ap = pt.closest('.ap'), piso = ap.closest('.piso'); e.preventDefault(); pt.setPointerCapture(e.pointerId);
+    function mov(ev) { var r = piso.getBoundingClientRect();
+      ap.style.left = Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100)).toFixed(2) + '%';
+      ap.style.top = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100)).toFixed(2) + '%'; }
+    function fin() { pt.removeEventListener('pointermove', mov); pt.removeEventListener('pointerup', fin); ap.classList.remove('sin-ubicar');
+      var f = new FormData(); f.append('csrf', '<?= csrf() ?>'); f.append('accion', 'mapa'); f.append('nombre', ap.dataset.nombre);
+      f.append('piso', piso.dataset.piso); f.append('x', parseFloat(ap.style.left)); f.append('y', parseFloat(ap.style.top));
+      fetch('wifi.php', {method: 'POST', body: f, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && r.msg) alert(r.msg); }); }
+    pt.addEventListener('pointermove', mov); pt.addEventListener('pointerup', fin);
+  });
+  try { var v = localStorage.getItem('maq_vista'); if (v) vista(v); } catch (e) {}
+})();
+</script>
+<?php endif; ?>
+
 <div class="tabla-envoltura" style="margin-bottom:16px"><table class="tabla">
   <thead><tr><th>Red (SSID)</th><th>Clave</th><th>Banda</th><th>Seguridad</th><th>APs que la emiten</th><th></th></tr></thead><tbody>
   <?php if (!$redes): ?><tr><td colspan="6" class="vacio">No hay redes registradas</td></tr><?php endif; ?>
   <?php foreach ($redes as $r): ?>
     <tr style="<?= $r['activo'] ? '' : 'opacity:.5' ?>"><td><b><?= e($r['ssid']) ?></b><?php if ($r['notas']): ?><small><?= e($r['notas']) ?></small><?php endif; ?></td>
       <td><?= campo_secreto('wifi', $r['id'], (bool)$r['clave_cifrada']) ?></td>
-      <td><?= e($r['banda'] ?: '—') ?></td><td><?= e($r['seguridad'] ?: '—') ?></td><td><?= e($r['aps'] ?: '—') ?></td>
+      <td><?= e($r['banda'] ?: '—') ?></td><td><?= e($r['seguridad'] ?: '—') ?></td><td><?php $porp = []; foreach (aps_de_red($r['aps']) as [$a, $pp]) $porp[$pp][] = $a;
+        if (!$porp) echo '—';
+        foreach ($porp as $pp => $l): ?><div style="margin:2px 0"><span class="tm tm-para" style="margin-right:4px"><?= $pp === 2 ? '2do piso' : '1er piso' ?></span><?php foreach ($l as $a): ?><span class="tm" style="margin:2px 2px 0 0;display:inline-block"><?= e(preg_replace('/^Zone_/i', '', $a)) ?></span><?php endforeach; ?></div><?php endforeach; ?></td>
       <td style="text-align:right;white-space:nowrap"><a class="btn btn-borde btn-sm" href="?ed=<?= $r['id'] ?>">Editar</a>
         <form method="post" style="display:inline"><?= csrf_campo() ?><input type="hidden" name="accion" value="activo"><input type="hidden" name="id" value="<?= $r['id'] ?>">
           <button class="btn btn-borde btn-sm"><?= $r['activo'] ? 'Ocultar' : 'Mostrar' ?></button></form></td></tr>
