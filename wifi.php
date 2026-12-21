@@ -126,7 +126,7 @@ require __DIR__ . '/inc/header.php';
 .maq-btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--borde); background: var(--tarjeta-2); color: var(--texto); cursor: pointer; }
 .maq-btn[aria-pressed="true"] { background: var(--cat); color: #000; border-color: var(--cat); font-weight: 600; }
 .maq-escena { perspective: 1800px; perspective-origin: 50% 0%; overflow: hidden; padding: 40px 0 30px; }
-.maq { --rx: 56deg; --rz: -32deg; --sc: .78; position: relative; width: min(100%, 980px); margin: 0 auto; aspect-ratio: 1151 / 756; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); transform: rotateX(var(--rx)) rotateZ(var(--rz)) scale(var(--sc)); transform-origin: 50% 45%; }
+.maq { --rx: 56deg; --rz: -32deg; --sc: .78; position: relative; width: min(100%, 980px); margin: 0 auto; aspect-ratio: 1151 / 756; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); transform: translate(var(--tx, 0px), var(--ty, 0px)) rotateX(var(--rx)) rotateZ(var(--rz)) scale(var(--sc)); transform-origin: 50% 45%; }
 .maq.girando, .maq.girando .ap .pin { transition: none; }
 .maq-escena { cursor: grab; touch-action: none; user-select: none; }
 .maq-escena:active { cursor: grabbing; }
@@ -270,7 +270,7 @@ require __DIR__ . '/inc/header.php';
     <button type="button" data-giro="mas" title="Acercar">+</button><button type="button" data-giro="menos" title="Alejar">−</button>
     <button type="button" data-giro="centro" title="Volver a la vista inicial">⌂</button>
   </div>
-  <p class="tenue" style="font-size:12px;margin:4px 0 0">Arrastra la maqueta para girarla.</p>
+  <p class="tenue" style="font-size:12px;margin:4px 0 0">Arrastra para girarla · rueda del mouse para acercar · clic derecho o Shift + arrastrar para moverla de lado.</p>
 </div>
 <script>
 (function () {
@@ -309,8 +309,9 @@ require __DIR__ . '/inc/header.php';
   var escena = maq.parentNode, est = {rx: 56, rz: -32, sc: .78};
   try { var g = JSON.parse(localStorage.getItem('maq_giro') || 'null'); if (g) est = g; } catch (e) {}
   function aplicar() {
-    est.rx = Math.max(15, Math.min(85, est.rx)); est.sc = Math.max(.45, Math.min(1.8, est.sc));
+    est.rx = Math.max(15, Math.min(85, est.rx)); est.sc = Math.max(.35, Math.min(3, est.sc));
     maq.style.setProperty('--rx', est.rx + 'deg'); maq.style.setProperty('--rz', est.rz + 'deg'); maq.style.setProperty('--sc', est.sc);
+    maq.style.setProperty('--tx', (est.tx || 0) + 'px'); maq.style.setProperty('--ty', (est.ty || 0) + 'px');
     try { localStorage.setItem('maq_giro', JSON.stringify(est)); } catch (e) {}
   }
   aplicar();
@@ -323,21 +324,37 @@ require __DIR__ . '/inc/header.php';
       escena.addEventListener('pointermove', pan); escena.addEventListener('pointerup', suelta); return;
     }
     if (maq.classList.contains('plana') || e.target.closest('.punto, .tip, a, button')) return;
-    var x0 = e.clientX, y0 = e.clientY, rz0 = est.rz, rx0 = est.rx;
+    // arrastrar = girar; con clic derecho o Shift = mover la maqueta de lado
+    var x0 = e.clientX, y0 = e.clientY, rz0 = est.rz, rx0 = est.rx, tx0 = est.tx || 0, ty0 = est.ty || 0, mueve = e.button === 2 || e.shiftKey;
     escena.setPointerCapture(e.pointerId); maq.classList.add('girando');
-    function mov(ev) { est.rz = rz0 + (ev.clientX - x0) * .35; est.rx = rx0 - (ev.clientY - y0) * .25; aplicar(); }
+    function mov(ev) {
+      if (mueve) { est.tx = tx0 + (ev.clientX - x0); est.ty = ty0 + (ev.clientY - y0); }
+      else { est.rz = rz0 + (ev.clientX - x0) * .35; est.rx = rx0 - (ev.clientY - y0) * .25; }
+      aplicar();
+    }
     function fin() { escena.removeEventListener('pointermove', mov); escena.removeEventListener('pointerup', fin); escena.removeEventListener('pointercancel', fin); maq.classList.remove('girando'); }
     escena.addEventListener('pointermove', mov); escena.addEventListener('pointerup', fin); escena.addEventListener('pointercancel', fin);
   });
   var bf = document.querySelector('[data-fachada]'), zp = 1;
+  escena.addEventListener('contextmenu', function (e) { if (!maq.classList.contains('plana')) e.preventDefault(); });
+  // rueda del mouse: acercar / alejar (en 3D y de frente)
+  escena.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var f = e.deltaY < 0 ? 1 : -1;
+    if (maq.classList.contains('plana')) {
+      var r = escena.getBoundingClientRect(), px = e.clientX - r.left + escena.scrollLeft, py = e.clientY - r.top + escena.scrollTop, antes = zp;
+      zp = Math.max(1, Math.min(5, zp * (f > 0 ? 1.2 : 1 / 1.2))); maq.style.setProperty('--zp', zp);
+      var k = zp / antes; escena.scrollLeft = px * k - (e.clientX - r.left); escena.scrollTop = py * k - (e.clientY - r.top);
+    } else { est.sc = est.sc * (f > 0 ? 1.1 : 1 / 1.1); aplicar(); }
+  }, {passive: false});
   document.querySelectorAll('[data-giro]').forEach(function (b) { b.addEventListener('click', function () {
     var a = b.dataset.giro;
     if (maq.classList.contains('plana') && (a === 'mas' || a === 'menos')) {   // de frente: acercar el plano
       zp = Math.max(1, Math.min(4, zp + (a === 'mas' ? .5 : -.5))); maq.style.setProperty('--zp', zp); return;
     }
     if (a === 'izq') est.rz -= 45; if (a === 'der') est.rz += 45; if (a === 'mas') est.sc += .12; if (a === 'menos') est.sc -= .12;
-    if (a === 'centro') est = {rx: 56, rz: -32, sc: .78};
-    if (a === 'fachada') { est = {rx: 66, rz: 160, sc: .66}; fachada(true); }
+    if (a === 'centro') { est = {rx: 56, rz: -32, sc: .78, tx: 0, ty: 0}; zp = 1; maq.style.setProperty('--zp', 1); }
+    if (a === 'fachada') { est = {rx: 66, rz: 160, sc: .66, tx: 0, ty: 0}; fachada(true); }
     if (a === 'centro') fachada(false);
     if (maq.classList.contains('plana')) vista('3d');
     aplicar();
