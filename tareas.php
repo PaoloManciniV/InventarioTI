@@ -9,6 +9,7 @@ requiere_modulo('tareas');
 $yo = (int)usuario()['id'];
 $miembros = miembros_tareas();
 $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
+if (isset($_GET['sugerencias'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(array_values(lista_sugerencias(tipos_tarea())), JSON_UNESCAPED_UNICODE); exit; }
 
 function volver($msg = null, $tipo = 'ok', $extra = '') {
     global $json;
@@ -414,14 +415,17 @@ function opciones_para($sel_val, $miembros, $yo, $con_yo = true) {
 }
 // sugerencias para escribir la tarea: primero lo que mas hacemos (ultimos 6 meses), despues la lista de tareas
 function sugerencias_tareas($tipos) {
+    $h = '<datalist id="lista-que">';
+    foreach (lista_sugerencias($tipos) as $t) $h .= '<option value="' . e($t) . '">';
+    return $h . '</datalist>';
+}
+function lista_sugerencias($tipos) {
     $v = [];
     $q = db()->query("SELECT CASE WHEN titulo LIKE 'Otra%' THEN SUBSTRING_INDEX(TRIM(detalle), '\n', 1) ELSE titulo END que, COUNT(*) n, MAX(creado) u
         FROM tareas WHERE creado >= NOW() - INTERVAL 180 DAY GROUP BY que ORDER BY n DESC, u DESC LIMIT 300");
     foreach ($q as $r) { $t = trim((string)$r['que']); if ($t !== '' && mb_strlen($t) <= 150) $v[mb_strtolower($t)] = $t; }
     foreach ($tipos as $lista) foreach ($lista as $tt) if (stripos($tt['nombre'], 'otra') !== 0) $v[mb_strtolower($tt['nombre'])] ??= $tt['nombre'];
-    $h = '<datalist id="lista-que">';
-    foreach ($v as $t) $h .= '<option value="' . e($t) . '">';
-    return $h . '</datalist>';
+    return $v;
 }
 function opciones_tipo($tipos, $sel) {
     $h = '<option value="">Escoge la tarea…</option>';

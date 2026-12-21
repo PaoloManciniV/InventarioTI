@@ -38,7 +38,8 @@ foreach (miembros_tareas() as $uid => $m) {
         elseif (date('Y-m-d', strtotime($t['vence'])) === $hoy) $grupos['Hoy'][] = $t;
         elseif (date('Y-m-d', strtotime($t['vence'])) === date('Y-m-d', strtotime('+1 day'))) $grupos['Mañana'][] = $t;
     }
-    if (!$grupos['Vencidas'] && !$grupos['Hoy'] && !$grupos['Mañana'] && !$grupos['Sin fecha']) continue;
+    $mande = mandadas_por($uid);
+    if (!$grupos['Vencidas'] && !$grupos['Hoy'] && !$grupos['Mañana'] && !$grupos['Sin fecha'] && !$mande) continue;
     $cuerpo = '';
     $colores = ['Vencidas' => '#b71c1c', 'Hoy' => '#1565c0', 'Mañana' => '#555', 'Sin fecha' => '#777'];
     foreach ($grupos as $g => $lista) {
@@ -51,13 +52,25 @@ foreach (miembros_tareas() as $uid => $m) {
                 . '<div style="color:#777;font-size:12px">' . e($de) . ($t['vence'] ? ' · ' . e(vence_texto($t)) : '') . '</div></div>';
         }
     }
+    // como van las que mandaste
+    if ($mande) {
+        $cuerpo .= '<div style="margin:22px 0 6px;font-weight:bold;color:#222;border-top:2px solid #ffcd11;padding-top:12px">Las que mandaste (' . count($mande) . ')</div>';
+        $col = ['error' => '#b71c1c', 'ok' => '#2e7d32', 'aviso' => '#1565c0', '' => '#777'];
+        foreach ($mande as $t) {
+            [$et, $ec] = estado_tarea($t);
+            $quien = $t['para_id'] === null ? 'Del grupo' : 'Para ' . $t['para'];
+            $cuerpo .= '<div style="padding:7px 0;border-bottom:1px solid #eee;font-size:14px">' . ($t['hecha'] ? '☑ ' : '☐ ') . e($t['titulo'])
+                . ' <b style="color:' . $col[$ec] . ';font-size:12px">· ' . e($et) . '</b>'
+                . '<div style="color:#777;font-size:12px">' . e($quien) . ($t['vence'] && !$t['hecha'] ? ' · ' . e(vence_texto($t)) : '') . '</div></div>';
+        }
+    }
     $total = count($grupos['Vencidas']) + count($grupos['Hoy']);
     $html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #ddd">'
         . '<div style="background:#000;color:#ffcd11;padding:14px 20px;font-weight:bold;letter-spacing:1px">AGRO-COSTA · TAREAS DE SISTEMAS</div>'
-        . '<div style="padding:20px;color:#222"><p style="margin-top:0">Buenos días, <b>' . e(explode(' ', $m['nombre'])[0]) . '</b>. Esto es lo que tienes pendiente:</p>'
+        . '<div style="padding:20px;color:#222"><p style="margin-top:0">Buenos días, <b>' . e(explode(' ', $m['nombre'])[0]) . '</b>. Así van tus tareas:</p>'
         . $cuerpo
         . '<p style="margin-top:18px"><a href="' . e(APP_URL . '/tareas.php') . '" style="background:#ffcd11;color:#000;padding:9px 16px;text-decoration:none;font-weight:bold;display:inline-block">Abrir tareas</a></p></div></div>';
-    if (enviar_correo([$m['email']], $m['nombre'], '☀️ Tus tareas de hoy' . ($total ? ' · ' . $total . ' para hoy o vencidas' : ''), $html)) $enviados++;
+    if (enviar_correo([$m['email']], $m['nombre'], '☀️ Tus tareas de hoy' . ($total ? ' · ' . $total . ' para hoy o vencidas' : ''), $html, [], false)) $enviados++;
 }
 echo "Resumenes enviados: $enviados\n";
 

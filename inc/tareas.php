@@ -192,6 +192,23 @@ function pendientes_de($uid) {
 }
 
 // para el numerito del menu: vencidas + las de hoy
+// las que mande a otros (o al grupo) y como van: pendientes y las cumplidas en los ultimos 2 dias
+function mandadas_por($uid) {
+    $st = db()->prepare(sql_tareas() . ' WHERE t.creado_por = ? AND t.privada = 0 AND (t.para_id IS NULL OR t.para_id <> ?'
+        . (tareas_con_companero() ? ' OR t.con_id IS NOT NULL' : '') . ') AND (t.hecha = 0 OR t.hecha_en > NOW() - INTERVAL 2 DAY)
+        ORDER BY t.hecha, t.vence IS NULL, t.vence, t.id');
+    $st->execute([$uid, $uid]);
+    return $st->fetchAll();
+}
+
+// como va una tarea, en palabras y con color: [texto, clase]
+function estado_tarea($t) {
+    if ($t['hecha']) return ['Hecha' . ($t['hecha_nombre'] ? ' por ' . explode(' ', $t['hecha_nombre'])[0] : ''), 'ok'];
+    if (tarea_vencida($t)) return ['Vencida', 'error'];
+    if ($t['vence'] && date('Y-m-d', strtotime($t['vence'])) === date('Y-m-d')) return ['Para hoy', 'aviso'];
+    return ['Pendiente', ''];
+}
+
 function tareas_urgentes($uid) {
     try {
         $n = 0;

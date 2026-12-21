@@ -32,11 +32,24 @@ if (puede('red')) $atajos[] = ['red.php', 'red', 'Buscar IP o extensión', 'Mapa
 if (puede('impresoras')) $atajos[] = ['impresoras.php', 'impresoras', 'Impresoras', 'Tóner y reparaciones', 0];
 if (puede('copias')) $atajos[] = ['copias.php', 'copias', 'Copia de seguridad', 'Estado de la copia diaria', 0];
 
+// tareas: las mias de hoy/vencidas y como van las que mande
+$t_mias = $t_mande = [];
+if (puede('tareas')) {
+    try {
+        $uid = (int)usuario()['id'];
+        foreach (pendientes_de($uid) as $t) if ($t['vence'] && (tarea_vencida($t) || substr($t['vence'], 0, 10) === date('Y-m-d'))) $t_mias[] = $t;
+        $t_mande = mandadas_por($uid);
+    } catch (Throwable $e) { }
+}
+$t_mande_venc = count(array_filter($t_mande, fn($t) => !$t['hecha'] && tarea_vencida($t)));
+
 $titulo = 'Vista general';
 $menu = 'inicio';
 require __DIR__ . '/inc/header.php';
 ?>
 <div class="cabecera"><div><h1>Inicio</h1><small><?= $total ?> items registrados</small></div></div>
+
+<?php if ($t_mande_venc): ?><div class="aviso aviso-error"><b><?= $t_mande_venc ?> <?= $t_mande_venc === 1 ? 'tarea que mandaste está vencida' : 'tareas que mandaste están vencidas' ?></b> sin cumplirse. <a href="tareas.php?vista=mande">Ver cómo van</a></div><?php endif; ?>
 
 <?php if (puede('items')): ?>
 <form class="buscar-grande" action="items.php" role="search">
@@ -91,6 +104,30 @@ require __DIR__ . '/inc/header.php';
       <?php endif; ?>
     </div>
   </div>
+  <div>
+  <?php if (puede('tareas')): ?>
+  <div class="tarjeta">
+    <h2 style="display:flex;justify-content:space-between;align-items:center">Tareas <button type="button" class="btn btn-primario btn-sm" data-tarea-rapida>+ Tarea</button></h2>
+    <div class="nav-titulo" style="margin:0 0 6px">Mías · hoy y vencidas</div>
+    <?php if (!$t_mias): ?><div class="tenue" style="font-size:13px;margin-bottom:10px">Nada para hoy.</div><?php endif; ?>
+    <ul class="historial">
+    <?php foreach (array_slice($t_mias, 0, 6) as $t): [$et, $ec] = estado_tarea($t); ?>
+      <li><div><a href="tareas.php?ver=<?= (int)$t['id'] ?>"><?= e($t['titulo']) ?></a>
+        <small><span class="tm <?= $ec === 'error' ? 'tm-vencida' : '' ?>"><?= e($et) ?></span> <?= e(vence_texto($t)) ?></small></div></li>
+    <?php endforeach; ?>
+    </ul>
+    <div class="nav-titulo" style="margin:12px 0 6px">Las que mandé · cómo van</div>
+    <?php if (!$t_mande): ?><div class="tenue" style="font-size:13px">No tienes tareas mandadas pendientes.</div><?php endif; ?>
+    <ul class="historial">
+    <?php foreach (array_slice($t_mande, 0, 8) as $t): [$et, $ec] = estado_tarea($t); ?>
+      <li><div><a href="tareas.php?vista=mande&amp;ver=<?= (int)$t['id'] ?>"><?= e($t['titulo']) ?></a>
+        <small><span class="tm <?= ['error' => 'tm-vencida', 'ok' => 'tm-hecha', 'aviso' => 'tm-para'][$ec] ?? '' ?>"><?= e($et) ?></span>
+        <?= e($t['para_id'] === null ? 'Del grupo' : explode(' ', (string)$t['para'])[0] . (!empty($t['con_nombre']) ? ' y ' . explode(' ', $t['con_nombre'])[0] : '')) ?><?= $t['vence'] && !$t['hecha'] ? ' · ' . e(vence_texto($t)) : '' ?></small></div></li>
+    <?php endforeach; ?>
+    </ul>
+    <?php if (count($t_mande) > 8): ?><a href="tareas.php?vista=mande" style="font-size:13px">Ver las <?= count($t_mande) ?></a><?php endif; ?>
+  </div>
+  <?php endif; ?>
   <div class="tarjeta">
     <h2>Pendientes de firma</h2>
     <?php if (!$pendientes): ?><div class="vacio">Todo firmado</div><?php endif; ?>
@@ -100,6 +137,7 @@ require __DIR__ . '/inc/header.php';
         <small><?= e($p['nombre']) ?> · <?= fecha_corta($p['fecha']) ?></small></div></li>
     <?php endforeach; ?>
     </ul>
+  </div>
   </div>
 </div>
 <?php require __DIR__ . '/inc/footer.php';
