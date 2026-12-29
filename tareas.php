@@ -332,7 +332,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- vista ----------
-$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'entregas' => 'Entregas de equipo', 'notas' => 'Mis notas'];
+$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'linea' => 'Línea de tiempo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'entregas' => 'Entregas de equipo', 'notas' => 'Mis notas'];
 if (gestiona_usuarios()) $vistas['tipos'] = 'Lista de tareas';
 $vista = isset($vistas[$_GET['vista'] ?? '']) ? $_GET['vista'] : 'mias';
 $sql = sql_tareas();
@@ -364,6 +364,45 @@ if ($vista === 'mias') {
     $st = db()->prepare("$sql WHERE " . implode(' AND ', $w) . " ORDER BY t.creado DESC, t.id DESC");
     $st->execute($p);
     $tareas = $st->fetchAll();
+}
+
+// linea de tiempo: abiertas + las cumplidas en el rango, de todo el equipo (las privadas solo las ve quien las creo)
+if ($vista === 'linea') {
+    $lt_dias = in_array((int)($_GET['dias'] ?? 14), [7, 14, 30, 60], true) ? (int)($_GET["dias"] ?? 14) : 14;
+    $lt_quien = (int)($_GET['quien'] ?? 0);
+    $lt_desde = strtotime(date('Y-m-d', strtotime('-' . ($lt_dias - 1) . ' days')));
+    $lt_hasta = strtotime(date('Y-m-d', strtotime('+' . max(3, (int)round($lt_dias / 4)) . ' days')) . ' 23:59:59');
+    $w = ['(t.privada = 0 OR t.creado_por = ?)', '(t.hecha = 0 OR t.hecha_en >= ?)'];
+    $p = [$yo, date('Y-m-d H:i:s', $lt_desde)];
+    if ($lt_quien) { $w[] = '(t.para_id = ?' . (tareas_con_companero() ? ' OR t.con_id = ?' : '') . ' OR t.hecha_por = ? OR (t.para_id IS NULL AND t.hecha = 0))'; $p[] = $lt_quien; if (tareas_con_companero()) $p[] = $lt_quien; $p[] = $lt_quien; }
+    $st = db()->prepare("$sql WHERE " . implode(' AND ', $w) . ' ORDER BY t.creado');
+    $st->execute($p);
+    $lt_tareas = $st->fetchAll();
+    // numeros: cuanto se tardan y cuantas a tiempo (de las cumplidas en el rango)
+    $lt_stats = ['hechas' => 0, 'a_tiempo' => 0, 'con_fecha' => 0, 'seg' => 0, 'abiertas' => 0, 'vencidas' => 0];
+    $lt_pers = [];
+    foreach ($lt_tareas as $t) {
+        $k = $t['hecha'] ? ($t['hecha_nombre'] ?: 'Sin nombre') : ($t['para_id'] === null ? 'Del grupo' : $t['para']);
+        $lt_pers[$k] ??= ['hechas' => 0, 'a_tiempo' => 0, 'con_fecha' => 0, 'seg' => 0, 'abiertas' => 0, 'vencidas' => 0];
+        foreach ([&$lt_stats, &$lt_pers[$k]] as &$s) {
+            if ($t['hecha']) {
+                $s['hechas']++;
+                $s['seg'] += strtotime($t['hecha_en']) - strtotime($t['creado']);
+                if ($t['vence']) { $s['con_fecha']++; if (strtotime($t['hecha_en']) <= vence_ts($t)) $s['a_tiempo']++; }
+            } else {
+                $s['abiertas']++;
+                if (tarea_vencida($t)) $s['vencidas']++;
+            }
+        }
+        unset($s);
+    }
+    ksort($lt_pers);
+    // por persona: primero las abiertas (vencidas arriba), luego las cumplidas
+    $lt_grupos = [];
+    foreach ($lt_tareas as $t) $lt_grupos[$t['para_id'] === null ? ($t['hecha'] ? ($t['hecha_nombre'] ?: 'Del grupo') : 'Del grupo (sin tomar)') : $t['para']][] = $t;
+    foreach ($lt_grupos as &$l) usort($l, fn($a, $b) => [$a['hecha'], !tarea_vencida($a), $a['creado']] <=> [$b['hecha'], !tarea_vencida($b), $b['creado']]);
+    unset($l);
+    ksort($lt_grupos);
 }
 
 $grupos = [];
@@ -461,7 +500,7 @@ require __DIR__ . '/inc/header.php';
   <div><h1>Tareas del equipo</h1><small>Grupo de sistemas: <?= e(implode(', ', array_map(fn($m) => explode(' ', $m['nombre'])[0], $miembros))) ?></small></div>
 </div>
 
-<?php if ($vista !== 'notas' && $vista !== 'tipos' && $vista !== 'entregas'): ?>
+<?php if ($vista !== 'notas' && $vista !== 'tipos' && $vista !== 'entregas' && $vista !== 'linea'): ?>
 <form method="post" class="tarjeta tarea-nueva" autocomplete="off"><?= csrf_campo() ?><input type="hidden" name="accion" value="crear"><input type="hidden" name="vista" value="<?= e($vista) ?>">
   <div class="tn-fila">
     <input name="que" class="tn-tipo" list="lista-que" required maxlength="200" placeholder="¿Qué hay que hacer? Escribe y escoge una sugerencia, o deja lo que escribiste">
@@ -513,6 +552,36 @@ require __DIR__ . '/inc/header.php';
   </div>
 
 <?php elseif ($vista === 'entregas'): require __DIR__ . '/inc/tareas_entregas_vista.php'; ?>
+
+<?php elseif ($vista === 'linea'): $prom = fn($s) => $s["hechas"] ? lapso_texto($s['seg'] / $s['hechas']) : '—'; $pa = fn($s) => $s['con_fecha'] ? round($s['a_tiempo'] * 100 / $s['con_fecha']) . '%' : '—'; ?>
+  <form method="get" class="filtros" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    <input type="hidden" name="vista" value="linea">
+    <select name="dias" onchange="this.form.submit()"><?php foreach ([7 => 'Última semana', 14 => 'Últimas 2 semanas', 30 => 'Último mes', 60 => 'Últimos 2 meses'] as $k => $n): ?><option value="<?= $k ?>" <?= $lt_dias === $k ? 'selected' : '' ?>><?= $n ?></option><?php endforeach; ?></select>
+    <select name="quien" onchange="this.form.submit()"><option value="0">Todo el equipo</option><?php foreach ($miembros as $mid => $mm): ?><option value="<?= (int)$mid ?>" <?= $lt_quien === (int)$mid ? 'selected' : '' ?>><?= e($mm['nombre']) ?></option><?php endforeach; ?></select>
+  </form>
+  <div class="kpis" style="margin-bottom:14px">
+    <div class="kpi"><small>Abiertas</small><b><?= $lt_stats['abiertas'] ?></b></div>
+    <div class="kpi" <?= $lt_stats['vencidas'] ? 'style="border-color:#ff5f56"' : '' ?>><small>Vencidas sin hacer</small><b <?= $lt_stats['vencidas'] ? 'style="color:#ff5f56"' : '' ?>><?= $lt_stats['vencidas'] ?></b></div>
+    <div class="kpi"><small>Cumplidas en el rango</small><b><?= $lt_stats['hechas'] ?></b></div>
+    <div class="kpi"><small>Cumplidas a tiempo</small><b><?= $pa($lt_stats) ?></b></div>
+    <div class="kpi"><small>Se tardan en promedio</small><b style="font-size:22px"><?= $prom($lt_stats) ?></b></div>
+  </div>
+  <?php if (count($lt_pers) > 1): ?>
+  <div class="tarjeta"><h2>Por persona</h2>
+    <table class="tabla"><thead><tr><th>Quién</th><th>Abiertas</th><th>Vencidas</th><th>Cumplidas</th><th>A tiempo</th><th>Promedio</th></tr></thead><tbody>
+    <?php foreach ($lt_pers as $n => $s): ?><tr><td><?= e($n) ?></td><td><?= $s['abiertas'] ?></td><td <?= $s['vencidas'] ? 'style="color:#ff5f56;font-weight:bold"' : '' ?>><?= $s['vencidas'] ?></td><td><?= $s['hechas'] ?></td><td><?= $pa($s) ?></td><td><?= $prom($s) ?></td></tr><?php endforeach; ?>
+    </tbody></table></div>
+  <?php endif; ?>
+  <div class="tarjeta">
+    <h2>Cómo van las tareas</h2>
+    <?php if (!$lt_tareas): ?><div class="vacio">No hay tareas en este rango.</div><?php endif; ?>
+    <?php $primera = true; foreach ($lt_grupos as $g => $lista): ?>
+      <div class="lt-grupo"><?= e($g) ?> <span class="tenue">· <?= count($lista) ?></span></div>
+      <?= linea_tiempo_html($lista, $lt_desde, $lt_hasta, false, 'equipo') ?>
+    <?php endforeach; ?>
+    <?= $lt_tareas ? linea_tiempo_leyenda() : '' ?>
+    <p class="tenue" style="font-size:12px;margin:10px 0 0">Pasa el mouse por una barra para ver cuándo se creó, cuándo era la entrega y cuándo se hizo. Clic en el nombre para abrir la tarea.</p>
+  </div>
 
 <?php elseif ($vista === 'tipos'): $todos = tipos_tarea(false); ?>
   <p class="tenue" style="margin-top:-4px">La lista que aparece al crear una tarea. Solo la pueden cambiar quienes administran usuarios. Si desactivas una, deja de salir en la lista, pero las tareas que ya la usan no cambian.</p>

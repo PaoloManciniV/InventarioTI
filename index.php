@@ -33,12 +33,18 @@ if (puede('impresoras')) $atajos[] = ['impresoras.php', 'impresoras', 'Impresora
 if (puede('copias')) $atajos[] = ['copias.php', 'copias', 'Copia de seguridad', 'Estado de la copia diaria', 0];
 
 // tareas: las mias de hoy/vencidas y como van las que mande
-$t_mias = $t_mande = [];
+$t_mias = $t_mande = $t_linea = [];
 if (puede('tareas')) {
     try {
         $uid = (int)usuario()['id'];
         foreach (pendientes_de($uid) as $t) if ($t['vence'] && (tarea_vencida($t) || substr($t['vence'], 0, 10) === date('Y-m-d'))) $t_mias[] = $t;
         $t_mande = mandadas_por($uid);
+        // linea de tiempo corta: mis abiertas y las que mande, las vencidas primero
+        $t_linea = [];
+        foreach (array_merge(pendientes_de($uid), $t_mande) as $t) $t_linea[$t['id']] = $t;
+        $t_linea = array_values($t_linea);
+        usort($t_linea, fn($a, $b) => [$a['hecha'], !tarea_vencida($a), $a['vence'] === null, $a['vence']] <=> [$b['hecha'], !tarea_vencida($b), $b['vence'] === null, $b['vence']]);
+        $t_linea = array_slice($t_linea, 0, 8);
     } catch (Throwable $e) { }
 }
 $t_mande_venc = count(array_filter($t_mande, fn($t) => !$t['hecha'] && tarea_vencida($t)));
@@ -49,7 +55,6 @@ require __DIR__ . '/inc/header.php';
 ?>
 <div class="cabecera"><div><h1>Inicio</h1><small><?= $total ?> items registrados</small></div></div>
 
-<?php if ($t_mande_venc): ?><div class="aviso aviso-error"><b><?= $t_mande_venc ?> <?= $t_mande_venc === 1 ? 'tarea que mandaste está vencida' : 'tareas que mandaste están vencidas' ?></b> sin cumplirse. <a href="tareas.php?vista=mande">Ver cómo van</a></div><?php endif; ?>
 
 <?php if (puede('items')): ?>
 <form class="buscar-grande" action="items.php" role="search">
@@ -126,6 +131,10 @@ require __DIR__ . '/inc/header.php';
     <?php endforeach; ?>
     </ul>
     <?php if (count($t_mande) > 8): ?><a href="tareas.php?vista=mande" style="font-size:13px">Ver las <?= count($t_mande) ?></a><?php endif; ?>
+    <?php if ($t_linea): ?>
+    <div class="nav-titulo" style="margin:16px 0 8px;display:flex;justify-content:space-between">Línea de tiempo · última semana <a href="tareas.php?vista=linea" style="text-transform:none;letter-spacing:0">Ver completa →</a></div>
+    <?= linea_tiempo_html($t_linea, strtotime(date('Y-m-d', strtotime('-6 days'))), strtotime(date('Y-m-d 23:59:59', strtotime('+3 days'))), true, 'mande') ?>
+    <?php endif; ?>
   </div>
   <?php endif; ?>
   <div class="tarjeta">

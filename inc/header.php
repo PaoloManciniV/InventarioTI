@@ -110,7 +110,33 @@ $puede_entregar = es_admin() && puede('actas');
     if (isset($ayudas[$menu]) && isset($enlaces[$menu]) && basename($_SERVER['SCRIPT_NAME']) === strtok($enlaces[$menu][0], '?') && empty($_GET['ver']) && empty($_GET['ed'])): ?><div class="ayuda" data-ayuda="<?= e($menu) ?>"><?= icono('info', 16) ?><span><?= e($ayudas[$menu]) ?></span><button type="button" aria-label="Ocultar esta ayuda" title="Ocultar" onclick="try{localStorage.setItem('ayuda_'+this.parentNode.dataset.ayuda,'1')}catch(e){}this.parentNode.remove()">×</button></div>
     <script>try{if(localStorage.getItem('ayuda_<?= e($menu) ?>'))document.querySelector('[data-ayuda]').remove()}catch(e){}</script><?php endif; ?>
     <?php if ($f = flash()): ?><div class="aviso aviso-<?= e($f[1]) ?>" data-flash><?= e($f[0]) ?></div><?php endif; ?>
-    <?php // en la vista general: aviso si la copia de seguridad esta atrasada
+    <?php // en todas las paginas: alerta si tengo tareas vencidas o para hoy, o si las que mande estan vencidas
+    if (puede('tareas') && basename($_SERVER['SCRIPT_NAME']) !== 'tareas.php') {
+        try {
+            require_once __DIR__ . '/tareas.php';
+            $al_uid = (int)usuario()['id'];
+            $al_v = $al_h = 0;
+            foreach (pendientes_de($al_uid) as $al_t) {
+                if (tarea_vencida($al_t)) $al_v++;
+                elseif ($al_t['vence'] && substr($al_t['vence'], 0, 10) === date('Y-m-d')) $al_h++;
+            }
+            $al_m = count(array_filter(mandadas_por($al_uid), fn($x) => !$x['hecha'] && tarea_vencida($x)));
+            if ($al_v || $al_h || $al_m) {
+                $al_p = [];
+                if ($al_v) $al_p[] = '<b>' . $al_v . ' tarea' . ($al_v === 1 ? ' vencida' : 's vencidas') . '</b>';
+                if ($al_h) $al_p[] = $al_h . ' para hoy';
+                $al_txt = $al_p ? 'Tienes ' . implode(' y ', $al_p) : '';
+                if ($al_m) $al_txt .= ($al_txt ? ' · ' : '') . '<b>' . $al_m . '</b> que mandaste ' . ($al_m === 1 ? 'está vencida' : 'están vencidas');
+                $al_firma = $al_v . '-' . $al_h . '-' . $al_m . '-' . date('YmdH');
+                echo '<div class="aviso ' . ($al_v || $al_m ? 'aviso-error alerta-tareas-urgente' : 'aviso-info') . '" data-alerta-tareas="' . $al_firma . '" style="display:flex;align-items:center;gap:10px">'
+                    . '<span style="font-size:18px">' . ($al_v || $al_m ? '🔴' : '⏰') . '</span><span style="flex:1">' . $al_txt . '.</span>'
+                    . '<a class="btn btn-sm ' . ($al_v || $al_m ? 'btn-primario' : 'btn-borde') . '" href="tareas.php' . ($al_v || $al_h ? '' : '?vista=mande') . '">Ver tareas</a>'
+                    . '<button type="button" class="btn btn-sm btn-borde" title="Ocultar por una hora" onclick="try{localStorage.setItem(\'alerta_tareas\',this.parentNode.dataset.alertaTareas)}catch(e){}this.parentNode.remove()">×</button></div>'
+                    . '<script>try{var a=document.querySelector("[data-alerta-tareas]");if(localStorage.getItem("alerta_tareas")===a.dataset.alertaTareas)a.remove()}catch(e){}</script>';
+            }
+        } catch (Throwable $t) { }
+    }
+    // en la vista general: aviso si la copia de seguridad esta atrasada
     if ($menu === 'inicio' && puede('copias')) {
         try {
             require_once __DIR__ . '/copias.php';

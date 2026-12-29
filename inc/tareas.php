@@ -105,6 +105,16 @@ function tarea_vencida($t) {
     return $t['con_hora'] ? $ts < time() : date('Y-m-d', $ts) < date('Y-m-d');
 }
 
+// cuanto tiempo, en palabras: 45 min, 3 h, 2 días 4 h
+function lapso_texto($s) {
+    $s = max(0, (int)$s);
+    if ($s < 3600) return max(1, (int)round($s / 60)) . ' min';
+    if ($s < 86400) return (int)round($s / 3600) . ' h';
+    $d = (int)floor($s / 86400);
+    $h = (int)round(($s - $d * 86400) / 3600);
+    return $d . ($d === 1 ? ' día' : ' días') . ($h && $d < 4 ? ' ' . $h . ' h' : '');
+}
+
 function hace_texto($fecha) {
     $s = time() - strtotime($fecha);
     if ($s < 3600) return 'hace ' . max(1, (int)round($s / 60)) . ' min';
@@ -217,4 +227,107 @@ function tareas_urgentes($uid) {
         }
         return $n;
     } catch (Throwable $e) { return 0; }
+}
+
+// ---------- linea de tiempo ----------
+// cada tarea es una barra desde que se creo hasta que se hizo (o hasta ahora si sigue abierta);
+// lo que pasa despues de la fecha de entrega se pinta en rojo. El rombo marca la entrega.
+function vence_ts($t) {
+    if (!$t['vence']) return null;
+    $ts = strtotime($t['vence']);
+    return $t['con_hora'] ? $ts : strtotime(date('Y-m-d 23:59:59', $ts));
+}
+
+function linea_tiempo_html(array $tareas, $desde, $hasta, $compacta = false, $vista_link = 'equipo') {
+    static $css = false;
+    $ahora = time();
+    $span = max(1, $hasta - $desde);
+    $pct = fn($ts) => round(max(0, min(100, ($ts - $desde) * 100 / $span)), 3);
+    $h = '';
+    if (!$css) {
+        $css = true;
+        $h .= '<style>
+.lt{--lt-lab:' . ($compacta ? '38%' : '300px') . ';font-size:13px}
+.lt-fila{display:grid;grid-template-columns:var(--lt-lab) 1fr;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dashed var(--borde,#333)}
+.lt-fila:last-child{border-bottom:0}
+.lt-lab{min-width:0}.lt-lab a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit;font-weight:500}
+.lt-lab small{display:block;color:var(--tenue,#888);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt-pista{position:relative;height:' . ($compacta ? '14px' : '18px') . ';background:repeating-linear-gradient(90deg,transparent 0 calc(var(--dia) - 1px),rgba(128,128,128,.18) calc(var(--dia) - 1px) var(--dia));border-radius:3px}
+.lt-b{position:absolute;top:2px;bottom:2px;border-radius:3px;min-width:3px}
+.lt-b.espera{background:rgba(128,128,128,.35)}
+.lt-b.curso{background:#ffcd11}
+.lt-b.curso.abierta{background:repeating-linear-gradient(45deg,#ffcd11 0 6px,#e6b800 6px 12px)}
+.lt-b.ok{background:#2fbf71}
+.lt-b.tarde{background:#ff5f56}
+.lt-b.tarde.abierta{background:repeating-linear-gradient(45deg,#ff5f56 0 6px,#d93a32 6px 12px);animation:lt-pulso 1.6s ease-in-out infinite}
+@keyframes lt-pulso{50%{opacity:.55}}
+.lt-v{position:absolute;top:50%;width:9px;height:9px;margin:-5px 0 0 -5px;transform:rotate(45deg);background:#fff;border:2px solid #111;z-index:2}
+.lt-hoy{position:absolute;top:-4px;bottom:-4px;width:2px;background:#4da3ff;z-index:3}
+.lt-cab{display:grid;grid-template-columns:var(--lt-lab) 1fr;gap:10px;font-size:11px;color:var(--tenue,#888);margin-bottom:4px}
+.lt-dias{position:relative;height:16px}.lt-dias span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.lt-dias span.hoy{color:#4da3ff;font-weight:bold}
+.lt-dur{font-size:11px;color:var(--tenue,#888);white-space:nowrap}
+.lt-ley{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--tenue,#888);margin-top:8px}
+.lt-ley i{display:inline-block;width:14px;height:8px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.lt-grupo{margin:14px 0 4px;font-weight:bold;font-size:13px}
+@media (max-width:700px){.lt{--lt-lab:42%}}
+</style>';
+    }
+    $dias = max(1, (int)round($span / 86400));
+    $h .= '<div class="lt" style="--dia:' . round(100 / $dias, 4) . '%">';
+    // cabecera con los dias
+    $ds = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+    $paso = $compacta ? 3 : ($dias > 24 ? 7 : ($dias > 12 ? 2 : 1));
+    $h .= '<div class="lt-cab"><span></span><div class="lt-dias">';
+    for ($d = strtotime(date('Y-m-d', $desde)), $i = 0; $d <= $hasta; $d = strtotime('+1 day', $d), $i++) {
+        $esHoy = date('Y-m-d', $d) === date('Y-m-d');
+        // en la corta: solo hoy y cada 3 dias hacia atras desde hoy, para que no se monten
+        $deHoy = (int)round((strtotime(date('Y-m-d')) - $d) / 86400);
+        if ($compacta ? ($deHoy % $paso || ($deHoy < 0 && $deHoy !== -$paso)) : $i % $paso) continue;
+        $h .= '<span class="' . ($esHoy ? 'hoy' : '') . '" style="left:' . $pct($d + 43200) . '%">' . ($esHoy ? 'Hoy' : $ds[(int)date('w', $d)] . ' ' . date('j', $d)) . '</span>';
+    }
+    $h .= '</div></div>';
+    foreach ($tareas as $t) {
+        $ini = strtotime($t['creado']);
+        $fin = $t['hecha'] ? strtotime($t['hecha_en']) : $ahora;
+        $vts = vence_ts($t);
+        $arranca = !empty($t['inicia']) ? strtotime($t['inicia']) : null;
+        $barras = '';
+        $seg = function ($a, $b, $cls) use (&$barras, $desde, $hasta, $pct) {
+            if ($b <= $desde || $a >= $hasta || $b <= $a) return;
+            $barras .= '<span class="lt-b ' . $cls . '" style="left:' . $pct($a) . '%;width:' . max(0.4, $pct($b) - $pct($a)) . '%"></span>';
+        };
+        $abierta = $t['hecha'] ? '' : ' abierta';
+        $desdeReal = $ini;
+        if ($arranca && $arranca > $ini && $arranca < $fin) { $seg($ini, $arranca, 'espera'); $desdeReal = $arranca; }
+        if ($vts && $fin > $vts) {
+            $seg($desdeReal, max($desdeReal, $vts), $t['hecha'] ? 'ok' : 'curso');
+            $seg(max($desdeReal, $vts), $fin, 'tarde' . $abierta);
+        } else {
+            $seg($desdeReal, $fin, ($t['hecha'] ? 'ok' : 'curso') . $abierta);
+        }
+        if ($vts && $vts >= $desde && $vts <= $hasta) $barras .= '<span class="lt-v" style="left:' . $pct($vts) . '%" title="Entrega: ' . e(fecha_corta($t['vence'])) . '"></span>';
+        $tardo = lapso_texto($fin - $ini);
+        $quien = $t['privada'] ? 'Privada' : ($t['para_id'] === null ? 'Del grupo' : explode(' ', (string)$t['para'])[0] . (!empty($t['con_nombre']) ? ' y ' . explode(' ', $t['con_nombre'])[0] : ''));
+        if ($t['hecha']) {
+            $a_tiempo = !$vts || $fin <= $vts;
+            $estado = $a_tiempo ? 'Hecha a tiempo' : 'Hecha ' . lapso_texto($fin - $vts) . ' tarde';
+            $dur = 'se tardó ' . $tardo;
+        } else {
+            $estado = $vts && $ahora > $vts ? 'Vencida hace ' . lapso_texto($ahora - $vts) : ($vts ? 'Entrega ' . vence_texto($t) : 'Sin fecha');
+            $dur = 'lleva ' . $tardo;
+        }
+        $tip = 'Creada ' . date('d/m g:i a', $ini) . ' por ' . $t['creador'] . ($vts ? ' · Entrega ' . date('d/m', $vts) . ($t['con_hora'] ? date(' g:i a', $vts) : '') : '')
+            . ($t['hecha'] ? ' · Hecha ' . date('d/m g:i a', $fin) . ($t['hecha_nombre'] ? ' por ' . $t['hecha_nombre'] : '') : '') . ' · ' . $estado . ' · ' . $dur;
+        $h .= '<div class="lt-fila" title="' . e($tip) . '"><div class="lt-lab"><a href="tareas.php?vista=' . e($vista_link) . '&amp;ver=' . (int)$t['id'] . '">' . e($t['titulo']) . '</a>'
+            . '<small>' . e($quien) . ' · <span style="color:' . (!$t['hecha'] && $vts && $ahora > $vts ? '#ff5f56' : ($t['hecha'] ? '#2fbf71' : 'inherit')) . '">' . e($estado) . '</span> · ' . e($dur) . '</small></div>'
+            . '<div class="lt-pista">' . $barras . ($ahora >= $desde && $ahora <= $hasta ? '<span class="lt-hoy" style="left:' . $pct($ahora) . '%" title="Ahora"></span>' : '') . '</div></div>';
+    }
+    if ($compacta) $h .= linea_tiempo_leyenda();
+    return $h . '</div>';
+}
+
+function linea_tiempo_leyenda() {
+    return '<div class="lt-ley"><span><i style="background:#ffcd11"></i>En curso</span><span><i style="background:#2fbf71"></i>Hecha a tiempo</span><span><i style="background:#ff5f56"></i>Después de la entrega</span>'
+            . '<span><i style="background:rgba(128,128,128,.35)"></i>Antes de empezar</span><span><i style="background:#fff;border:2px solid #111;transform:rotate(45deg);width:8px;height:8px"></i>Entrega</span><span><i style="background:#4da3ff;width:3px"></i>Ahora</span></div>';
 }

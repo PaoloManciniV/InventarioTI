@@ -653,6 +653,8 @@ function enviar_smtp($para, $nombre, $asunto, $html, $imagenes = [], $cc = []) {
         // imagenes dentro del correo como la firma
         foreach ($imagenes as $cid => $ruta) if (is_file($ruta)) $m->addEmbeddedImage($ruta, $cid);
         $m->isHTML(true);
+        // los avisos urgentes (tareas vencidas) salen con importancia alta
+        if (!empty($GLOBALS['correo_urgente'])) { $m->Priority = 1; $m->addCustomHeader('Importance', 'High'); $m->addCustomHeader('X-MSMail-Priority', 'High'); }
         $m->Subject = $asunto;
         $m->Body = $html;
         $m->AltBody = trim(html_entity_decode(strip_tags(str_replace(['<br>', '</p>', '</li>'], "\n", $html)), ENT_QUOTES, 'UTF-8'));
@@ -694,6 +696,7 @@ function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_eq
         $hdr = ['Authorization: Bearer ' . env('MAIL_API_KEY'), 'Content-Type: application/json'];
         $body = ['from' => "$from_nombre <$from>", 'to' => $lista, 'subject' => $asunto, 'html' => $html];
         if ($cc) $body['cc'] = $cc;
+        if (!empty($GLOBALS['correo_urgente'])) $body['headers'] = ['X-Priority' => '1', 'Importance' => 'high'];
     } elseif ($prov === 'zeptomail') {
         $url = 'https://api.zeptomail.com/v1.1/email';
         $hdr = ['Authorization: ' . env('MAIL_API_KEY'), 'Content-Type: application/json', 'Accept: application/json'];
@@ -701,6 +704,7 @@ function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_eq
             'to' => array_map(fn($c, $k) => ['email_address' => ['address' => $c, 'name' => $k === 0 ? $nombre : '']], $lista, array_keys($lista)),
             'subject' => $asunto, 'htmlbody' => $html];
         if ($cc) $body['cc'] = array_map(fn($c) => ['email_address' => ['address' => $c]], $cc);
+        if (!empty($GLOBALS['correo_urgente'])) $body['mime_headers'] = ['X-Priority' => '1', 'Importance' => 'high'];
     } else {
         return false;
     }
