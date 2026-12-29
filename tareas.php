@@ -332,9 +332,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- vista ----------
-$vistas = ['mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'linea' => 'Línea de tiempo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'entregas' => 'Entregas de equipo', 'notas' => 'Mis notas'];
+// lo primero que se ve al entrar: la linea de tiempo
+$vistas = ['linea' => 'Línea de tiempo', 'mias' => 'Para mí', 'mande' => 'Las que mandé', 'equipo' => 'Todo el equipo', 'hechas' => 'Hechas', 'historial' => 'Historial', 'entregas' => 'Entregas de equipo', 'notas' => 'Mis notas'];
 if (gestiona_usuarios()) $vistas['tipos'] = 'Lista de tareas';
-$vista = isset($vistas[$_GET['vista'] ?? '']) ? $_GET['vista'] : 'mias';
+$vista = isset($vistas[$_GET['vista'] ?? '']) ? $_GET['vista'] : 'linea';
 $sql = sql_tareas();
 $tareas = [];
 if ($vista === 'mias') {
@@ -558,7 +559,19 @@ require __DIR__ . '/inc/header.php';
     <input type="hidden" name="vista" value="linea">
     <select name="dias" onchange="this.form.submit()"><?php foreach ([7 => 'Última semana', 14 => 'Últimas 2 semanas', 30 => 'Último mes', 60 => 'Últimos 2 meses'] as $k => $n): ?><option value="<?= $k ?>" <?= $lt_dias === $k ? 'selected' : '' ?>><?= $n ?></option><?php endforeach; ?></select>
     <select name="quien" onchange="this.form.submit()"><option value="0">Todo el equipo</option><?php foreach ($miembros as $mid => $mm): ?><option value="<?= (int)$mid ?>" <?= $lt_quien === (int)$mid ? 'selected' : '' ?>><?= e($mm['nombre']) ?></option><?php endforeach; ?></select>
+    <button type="button" class="btn btn-primario" data-tarea-rapida style="margin-left:auto">+ Nueva tarea</button>
   </form>
+  <div class="tarjeta">
+    <h2>Cómo van las tareas</h2>
+    <?php if (!$lt_tareas): ?><div class="vacio">No hay tareas en este rango.</div><?php endif; ?>
+    <?php $primera = true; foreach ($lt_grupos as $g => $lista): ?>
+      <div class="lt-grupo"><?= e($g) ?> <span class="tenue">· <?= count($lista) ?></span></div>
+      <?= linea_tiempo_html($lista, $lt_desde, $lt_hasta, false, 'linea') ?>
+    <?php endforeach; ?>
+    <?= $lt_tareas ? linea_tiempo_leyenda() : '' ?>
+    <p class="tenue" style="font-size:12px;margin:10px 0 0">Pasa el mouse por una barra para ver cuándo se creó, cuándo era la entrega y cuándo se hizo. Clic en el nombre para abrir la tarea.</p>
+  </div>
+
   <div class="kpis" style="margin-bottom:14px">
     <div class="kpi"><small>Abiertas</small><b><?= $lt_stats['abiertas'] ?></b></div>
     <div class="kpi" <?= $lt_stats['vencidas'] ? 'style="border-color:#ff5f56"' : '' ?>><small>Vencidas sin hacer</small><b <?= $lt_stats['vencidas'] ? 'style="color:#ff5f56"' : '' ?>><?= $lt_stats['vencidas'] ?></b></div>
@@ -572,16 +585,6 @@ require __DIR__ . '/inc/header.php';
     <?php foreach ($lt_pers as $n => $s): ?><tr><td><?= e($n) ?></td><td><?= $s['abiertas'] ?></td><td <?= $s['vencidas'] ? 'style="color:#ff5f56;font-weight:bold"' : '' ?>><?= $s['vencidas'] ?></td><td><?= $s['hechas'] ?></td><td><?= $pa($s) ?></td><td><?= $prom($s) ?></td></tr><?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>
-  <div class="tarjeta">
-    <h2>Cómo van las tareas</h2>
-    <?php if (!$lt_tareas): ?><div class="vacio">No hay tareas en este rango.</div><?php endif; ?>
-    <?php $primera = true; foreach ($lt_grupos as $g => $lista): ?>
-      <div class="lt-grupo"><?= e($g) ?> <span class="tenue">· <?= count($lista) ?></span></div>
-      <?= linea_tiempo_html($lista, $lt_desde, $lt_hasta, false, 'equipo') ?>
-    <?php endforeach; ?>
-    <?= $lt_tareas ? linea_tiempo_leyenda() : '' ?>
-    <p class="tenue" style="font-size:12px;margin:10px 0 0">Pasa el mouse por una barra para ver cuándo se creó, cuándo era la entrega y cuándo se hizo. Clic en el nombre para abrir la tarea.</p>
-  </div>
 
 <?php elseif ($vista === 'tipos'): $todos = tipos_tarea(false); ?>
   <p class="tenue" style="margin-top:-4px">La lista que aparece al crear una tarea. Solo la pueden cambiar quienes administran usuarios. Si desactivas una, deja de salir en la lista, pero las tareas que ya la usan no cambian.</p>
@@ -668,7 +671,7 @@ require __DIR__ . '/inc/header.php';
     </div>
   </div>
   <?php endforeach; ?>
-  <p class="tenue" style="font-size:12px;margin-top:22px">Llegan correos cuando te ponen o te transfieren una tarea, cuando alguien toma una del grupo, cuando se cumple, cuando cambian la fecha de entrega y cuando se vence sin cumplirse. Además, un resumen cada mañana. Las de “Solo yo” solo mandan el resumen y el aviso de vencida.</p>
+  <p class="tenue" style="font-size:12px;margin-top:22px">Llegan correos cuando te ponen o te transfieren una tarea, cuando alguien toma una del grupo, cuando se cumple, cuando cambian la fecha de entrega y cuando se vence sin cumplirse. Además: resumen a las 7 am, alerta a las 2 pm y, mientras haya vencidas, un aviso urgente cada hora hasta que se cumplan. Siempre con copia al equipo de sistemas. Las de “Solo yo” solo mandan el resumen y el aviso de vencida.</p>
 <?php endif; ?>
 
 <?php if ($verla): $trabaja = trabaja_tarea($verla, $yo); $notas_c = notas_tarea($verla['id']); $venc = tarea_vencida($verla); ?>

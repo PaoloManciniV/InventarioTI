@@ -4,6 +4,8 @@
 //  1) vencidas: apenas se vence una tarea, correo urgente a los encargados y a quien la mando
 //  2) resumen de la mañana (lun-sab, desde TAREAS_HORA_RESUMEN, 7 am): lo pendiente de cada uno y como van las que mando
 //  3) alerta de la tarde (lun-sab, desde TAREAS_HORA_TARDE, 2 pm): a quien todavia tiene tareas de hoy o vencidas
+//  4) cada hora (lun-sab, de TAREAS_HORA_RESUMEN a TAREAS_HORA_FIN, 7 am a 7 pm): mientras haya vencidas sin cumplir,
+//     un correo urgente a cada encargado y a quien las mando, hasta que se marquen como hechas
 require_once __DIR__ . '/tareas.php';
 
 function ajuste_tareas($clave, $valor = null) {
@@ -105,7 +107,7 @@ function correr_avisos_tareas() {
                 : '☀️ Tus tareas de hoy' . ($nh ? ' · ' . $nh . ' para hoy' : '');
             $html = marco_correo_tareas('Buenos días, <b>' . e(explode(' ', $m['nombre'])[0]) . '</b>. Así van tus tareas:', $cuerpo, implode(' · ', $urg));
             $GLOBALS['correo_urgente'] = (bool)$urg;
-            if (enviar_correo([$m['email']], $m['nombre'], $asunto, $html, [], false)) $enviados++;
+            if (enviar_correo([$m['email']], $m['nombre'], $asunto, $html)) $enviados++;
             $GLOBALS['correo_urgente'] = false;
         }
         $log[] = "Resumenes enviados: $enviados";
@@ -131,10 +133,45 @@ function correr_avisos_tareas() {
             $asunto = '⏰ ' . ($nv ? 'URGENTE · ' : '') . 'Te ' . ($nv + $nh === 1 ? 'queda 1 tarea' : 'quedan ' . ($nv + $nh) . ' tareas') . ' sin cumplir' . ($nv ? ' (' . $nv . ' vencida' . ($nv === 1 ? '' : 's') . ')' : ' para hoy');
             $html = marco_correo_tareas('<b>' . e(explode(' ', $m['nombre'])[0]) . '</b>, ya va la tarde y esto sigue pendiente:', $cuerpo, $nv ? 'Hay tareas vencidas: hay que cumplirlas o cambiarles la fecha' : '');
             $GLOBALS['correo_urgente'] = $nv > 0;
-            if (enviar_correo([$m['email']], $m['nombre'], $asunto, $html, [], false)) $enviados++;
+            if (enviar_correo([$m['email']], $m['nombre'], $asunto, $html)) $enviados++;
             $GLOBALS['correo_urgente'] = false;
         }
         $log[] = "Alertas de la tarde: $enviados";
+    }
+
+    // 4) cada hora: recordatorio urgente de lo vencido, hasta que se cumpla (no en la hora en que ya salio el resumen o la alerta)
+    $fin = (int)env('TAREAS_HORA_FIN', 19);
+    $hora_act = date('Y-m-d H');
+    $ya_hoy = array_filter($log, fn($l) => strpos($l, 'Resumenes') === 0 || strpos($l, 'Alertas de la tarde') === 0);
+    if ($habil && (int)date('G') >= $hora && (int)date('G') < $fin && ajuste_tareas('tareas_hora') !== $hora_act) {
+        ajuste_tareas('tareas_hora', $hora_act);
+        $enviados = 0;
+        if (!$ya_hoy) foreach (miembros_tareas() as $uid => $m) {
+            if (empty($m['email'])) continue;
+            $mias = grupos_pendientes($uid)['Vencidas'];
+            $mande = array_values(array_filter(mandadas_por($uid), fn($t) => !$t['hecha'] && tarea_vencida($t)));
+            // las que son mias y tambien las mande yo, solo una vez
+            $ids = array_column($mias, 'id');
+            $mande = array_values(array_filter($mande, fn($t) => !in_array($t['id'], $ids)));
+            if (!$mias && !$mande) continue;
+            $cuerpo = '';
+            if ($mias) {
+                $cuerpo .= '<div style="margin:12px 0 6px;font-weight:bold;color:#b71c1c">🔴 Tuyas vencidas (' . count($mias) . ')</div>';
+                foreach ($mias as $t) $cuerpo .= fila_correo_tarea($t, $uid);
+            }
+            if ($mande) {
+                $cuerpo .= '<div style="margin:18px 0 6px;font-weight:bold;color:#b71c1c">🔴 Que mandaste y siguen vencidas (' . count($mande) . ')</div>';
+                foreach ($mande as $t) $cuerpo .= fila_correo_tarea($t, $uid, true);
+            }
+            $n = count($mias) + count($mande);
+            $asunto = '🔴 URGENTE · ' . ($n === 1 ? '1 tarea vencida' : $n . ' tareas vencidas') . ' sin cumplir · ' . date('g a');
+            $html = marco_correo_tareas('<b>' . e(explode(' ', $m['nombre'])[0]) . '</b>, esto sigue vencido. Este aviso llega cada hora hasta que se marque como hecho o se le cambie la fecha:', $cuerpo,
+                $mias ? 'Tienes tareas vencidas sin cumplir' : 'Tareas que mandaste siguen vencidas');
+            $GLOBALS['correo_urgente'] = true;
+            if (enviar_correo([$m['email']], $m['nombre'], $asunto, $html)) $enviados++;
+            $GLOBALS['correo_urgente'] = false;
+        }
+        $log[] = "Recordatorios de vencidas (cada hora): $enviados";
     }
 
     // los lunes: solicitudes a administracion que llevan muchos dias sin recibirse

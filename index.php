@@ -25,7 +25,7 @@ if ($admin && puede('actas')) {
     $atajos[] = ['firma.php', 'firma', 'Firmar pendientes', 'Actas sin firma', count($pendientes)];
 }
 if ($admin && puede('items')) $atajos[] = ['item.php', 'agregar', 'Nuevo equipo', 'Registrar en el inventario', 0];
-if (puede('tareas')) { require_once __DIR__ . '/inc/tareas.php'; $atajos[] = ['tareas.php', 'tareas', 'Mis tareas', 'Pendientes de hoy', tareas_urgentes((int)usuario()['id'])]; }
+if (puede('tareas')) { require_once __DIR__ . '/inc/tareas.php'; $atajos[] = ['tareas.php?vista=mias', 'tareas', 'Mis tareas', 'Pendientes de hoy', tareas_urgentes((int)usuario()['id'])]; }
 if (puede('mant')) $atajos[] = ['mantenimientos.php', 'mant', 'Mantenimientos', 'Vencidos y próximos', mant_vencidos_total()];
 if (puede('solicitudes')) { $ns = 0; try { $ns = (int)$pdo->query("SELECT COUNT(*) FROM solicitudes WHERE estado IN ('por_aprobar','aprobada','pendiente','en_compra')")->fetchColumn(); } catch (Throwable $e) { } $atajos[] = ['solicitudes.php', 'solicitudes', 'Solicitudes', 'Pedidos a administración', $ns]; }
 if (puede('red')) $atajos[] = ['red.php', 'red', 'Buscar IP o extensión', 'Mapa de red y directorio', 0];
@@ -113,7 +113,11 @@ require __DIR__ . '/inc/header.php';
   <?php if (puede('tareas')): ?>
   <div class="tarjeta">
     <h2 style="display:flex;justify-content:space-between;align-items:center">Tareas <button type="button" class="btn btn-primario btn-sm" data-tarea-rapida>+ Tarea</button></h2>
-    <div class="nav-titulo" style="margin:0 0 6px">Mías · hoy y vencidas</div>
+    <?php if ($t_linea): ?>
+    <div class="nav-titulo" style="margin:0 0 8px;display:flex;justify-content:space-between">Línea de tiempo · última semana <a href="tareas.php?vista=linea" style="text-transform:none;letter-spacing:0">Ver completa →</a></div>
+    <?= linea_tiempo_html($t_linea, strtotime(date('Y-m-d', strtotime('-6 days'))), strtotime(date('Y-m-d 23:59:59', strtotime('+3 days'))), true, 'linea') ?>
+    <?php endif; ?>
+    <div class="nav-titulo" style="margin:<?= $t_linea ? '18px' : '0' ?> 0 6px">Mías · hoy y vencidas</div>
     <?php if (!$t_mias): ?><div class="tenue" style="font-size:13px;margin-bottom:10px">Nada para hoy.</div><?php endif; ?>
     <ul class="historial">
     <?php foreach (array_slice($t_mias, 0, 6) as $t): [$et, $ec] = estado_tarea($t); ?>
@@ -131,10 +135,6 @@ require __DIR__ . '/inc/header.php';
     <?php endforeach; ?>
     </ul>
     <?php if (count($t_mande) > 8): ?><a href="tareas.php?vista=mande" style="font-size:13px">Ver las <?= count($t_mande) ?></a><?php endif; ?>
-    <?php if ($t_linea): ?>
-    <div class="nav-titulo" style="margin:16px 0 8px;display:flex;justify-content:space-between">Línea de tiempo · última semana <a href="tareas.php?vista=linea" style="text-transform:none;letter-spacing:0">Ver completa →</a></div>
-    <?= linea_tiempo_html($t_linea, strtotime(date('Y-m-d', strtotime('-6 days'))), strtotime(date('Y-m-d 23:59:59', strtotime('+3 days'))), true, 'mande') ?>
-    <?php endif; ?>
   </div>
   <?php endif; ?>
   <div class="tarjeta">

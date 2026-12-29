@@ -130,7 +130,7 @@ $puede_entregar = es_admin() && puede('actas');
                 $al_firma = $al_v . '-' . $al_h . '-' . $al_m . '-' . date('YmdH');
                 echo '<div class="aviso ' . ($al_v || $al_m ? 'aviso-error alerta-tareas-urgente' : 'aviso-info') . '" data-alerta-tareas="' . $al_firma . '" style="display:flex;align-items:center;gap:10px">'
                     . '<span style="font-size:18px">' . ($al_v || $al_m ? '🔴' : '⏰') . '</span><span style="flex:1">' . $al_txt . '.</span>'
-                    . '<a class="btn btn-sm ' . ($al_v || $al_m ? 'btn-primario' : 'btn-borde') . '" href="tareas.php' . ($al_v || $al_h ? '' : '?vista=mande') . '">Ver tareas</a>'
+                    . '<a class="btn btn-sm ' . ($al_v || $al_m ? 'btn-primario' : 'btn-borde') . '" href="tareas.php' . ($al_v || $al_h ? '?vista=mias' : '?vista=mande') . '">Ver tareas</a>'
                     . '<button type="button" class="btn btn-sm btn-borde" title="Ocultar por una hora" onclick="try{localStorage.setItem(\'alerta_tareas\',this.parentNode.dataset.alertaTareas)}catch(e){}this.parentNode.remove()">×</button></div>'
                     . '<script>try{var a=document.querySelector("[data-alerta-tareas]");if(localStorage.getItem("alerta_tareas")===a.dataset.alertaTareas)a.remove()}catch(e){}</script>';
             }
