@@ -699,7 +699,8 @@ function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_eq
         if (env('MAIL_REPLY', '') !== '') $body['reply_to'] = env('MAIL_REPLY');
         if (!empty($GLOBALS['correo_urgente'])) $body['headers'] = ['X-Priority' => '1', 'Importance' => 'high'];
     } elseif ($prov === 'zeptomail') {
-        $url = 'https://api.zeptomail.com/v1.1/email';
+        // las cuentas nuevas de ZeptoMail (Zoho CPaaS) usan otra direccion: se puede cambiar con MAIL_API_URL
+        $url = env('MAIL_API_URL', 'https://api.zeptomail.com/v1.1/email');
         $hdr = ['Authorization: ' . env('MAIL_API_KEY'), 'Content-Type: application/json', 'Accept: application/json'];
         $body = ['from' => ['address' => $from, 'name' => $from_nombre],
             'to' => array_map(fn($c, $k) => ['email_address' => ['address' => $c, 'name' => $k === 0 ? $nombre : '']], $lista, array_keys($lista)),
