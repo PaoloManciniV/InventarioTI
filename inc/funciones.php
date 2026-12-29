@@ -696,6 +696,7 @@ function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_eq
         $hdr = ['Authorization: Bearer ' . env('MAIL_API_KEY'), 'Content-Type: application/json'];
         $body = ['from' => "$from_nombre <$from>", 'to' => $lista, 'subject' => $asunto, 'html' => $html];
         if ($cc) $body['cc'] = $cc;
+        if (env('MAIL_REPLY', '') !== '') $body['reply_to'] = env('MAIL_REPLY');
         if (!empty($GLOBALS['correo_urgente'])) $body['headers'] = ['X-Priority' => '1', 'Importance' => 'high'];
     } elseif ($prov === 'zeptomail') {
         $url = 'https://api.zeptomail.com/v1.1/email';
@@ -705,6 +706,12 @@ function enviar_correo($para, $nombre, $asunto, $html, $imagenes = [], $copia_eq
             'subject' => $asunto, 'htmlbody' => $html];
         if ($cc) $body['cc'] = array_map(fn($c) => ['email_address' => ['address' => $c]], $cc);
         if (!empty($GLOBALS['correo_urgente'])) $body['mime_headers'] = ['X-Priority' => '1', 'Importance' => 'high'];
+        // a donde llegan las respuestas (MAIL_REPLY) y las imagenes dentro del correo (la firma del acta)
+        if (env('MAIL_REPLY', '') !== '') $body['reply_to'] = [['address' => env('MAIL_REPLY'), 'name' => $from_nombre]];
+        foreach ($imagenes as $cid => $ruta) {
+            if (!is_file($ruta)) continue;
+            $body['inline_images'][] = ['cid' => $cid, 'name' => basename($ruta), 'mime_type' => mime_content_type($ruta) ?: 'image/png', 'content' => base64_encode(file_get_contents($ruta))];
+        }
     } else {
         return false;
     }
