@@ -683,7 +683,7 @@ require __DIR__ . '/inc/header.php';
     </div>
   </div>
   <?php endforeach; ?>
-  <p class="tenue" style="font-size:12px;margin-top:22px">Llegan correos cuando te ponen o te transfieren una tarea, cuando alguien toma una del grupo, cuando se cumple, cuando cambian la fecha de entrega y cuando se vence sin cumplirse. Además: resumen a las 7 am, alerta a las 2 pm y, mientras haya vencidas, un aviso urgente cada hora hasta que se cumplan. Siempre con copia al equipo de sistemas. Las de “Solo yo” solo mandan el resumen y el aviso de vencida.</p>
+  <p class="tenue" style="font-size:12px;margin-top:22px">Llegan correos cuando te ponen o te transfieren una tarea, cuando alguien toma una del grupo, cuando se cumple, cuando cambian la fecha de entrega y cuando se vence sin cumplirse. Además: resumen a las 9 am, alerta a las 2 pm y, mientras haya vencidas, un aviso urgente cada hora de 9 am a 5 pm hasta que se cumplan. Siempre con copia al equipo de sistemas. Las de “Solo yo” solo mandan el resumen y el aviso de vencida.</p>
 <?php endif; ?>
 
 <?php if ($verla): $trabaja = trabaja_tarea($verla, $yo); $notas_c = notas_tarea($verla['id']); $venc = tarea_vencida($verla); ?>

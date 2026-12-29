@@ -2,9 +2,9 @@
 // avisos de tareas por correo. Los corre el cron de Hestia (tareas_cron.php) y, por si el cron no esta
 // configurado o falla, tambien se disparan solos al usar el sistema (inc/footer.php, maximo cada 10 min).
 //  1) vencidas: apenas se vence una tarea, correo urgente a los encargados y a quien la mando
-//  2) resumen de la mañana (lun-sab, desde TAREAS_HORA_RESUMEN, 7 am): lo pendiente de cada uno y como van las que mando
+//  2) resumen de la mañana (lun-sab, desde TAREAS_HORA_RESUMEN, 9 am): lo pendiente de cada uno y como van las que mando
 //  3) alerta de la tarde (lun-sab, desde TAREAS_HORA_TARDE, 2 pm): a quien todavia tiene tareas de hoy o vencidas
-//  4) cada hora (lun-sab, de TAREAS_HORA_RESUMEN a TAREAS_HORA_FIN, 7 am a 7 pm): mientras haya vencidas sin cumplir,
+//  4) cada hora en horario laboral (lun-sab, de TAREAS_HORA_INICIO a TAREAS_HORA_FIN, 9 am a 5 pm): mientras haya vencidas sin cumplir,
 //     un correo urgente a cada encargado y a quien las mando, hasta que se marquen como hechas
 require_once __DIR__ . '/tareas.php';
 
@@ -61,10 +61,15 @@ function correr_avisos_tareas() {
     ajuste_tareas('tareas_cron_ultimo', date('Y-m-d H:i:s'));
     $hoy = date('Y-m-d');
     $habil = date('w') !== '0';
+    // horario laboral: de 9 am a 5 pm (ultimo recordatorio a las 5). Fuera de ahi no sale ningun aviso automatico
+    $ini = (int)env('TAREAS_HORA_INICIO', 9);
+    $fin = (int)env('TAREAS_HORA_FIN', 17);
+    $g = (int)date('G');
+    $laboral = $habil && $g >= $ini && $g <= $fin;
 
     // 1) recien vencidas: una vez, urgente, a los encargados y a quien la mando
     $n = 0;
-    foreach (db()->query('SELECT id FROM tareas WHERE hecha = 0 AND vence IS NOT NULL AND aviso_vencida IS NULL AND vence < NOW() + INTERVAL 1 DAY')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+    if ($laboral) foreach (db()->query('SELECT id FROM tareas WHERE hecha = 0 AND vence IS NOT NULL AND aviso_vencida IS NULL AND vence < NOW() + INTERVAL 1 DAY')->fetchAll(PDO::FETCH_COLUMN) as $id) {
         $t = tarea($id);
         if (!$t || !tarea_vencida($t)) continue;
         db()->prepare('UPDATE tareas SET aviso_vencida = NOW() WHERE id = ?')->execute([$id]);
@@ -75,7 +80,7 @@ function correr_avisos_tareas() {
     $log[] = "Vencidas avisadas: $n";
 
     // 2) resumen de la mañana
-    $hora = (int)env('TAREAS_HORA_RESUMEN', 7);
+    $hora = (int)env('TAREAS_HORA_RESUMEN', 9);
     if ($habil && (int)date('G') >= $hora && ajuste_tareas('tareas_resumen') !== $hoy) {
         ajuste_tareas('tareas_resumen', $hoy);
         $enviados = 0;
@@ -140,10 +145,9 @@ function correr_avisos_tareas() {
     }
 
     // 4) cada hora: recordatorio urgente de lo vencido, hasta que se cumpla (no en la hora en que ya salio el resumen o la alerta)
-    $fin = (int)env('TAREAS_HORA_FIN', 19);
     $hora_act = date('Y-m-d H');
     $ya_hoy = array_filter($log, fn($l) => strpos($l, 'Resumenes') === 0 || strpos($l, 'Alertas de la tarde') === 0);
-    if ($habil && (int)date('G') >= $hora && (int)date('G') < $fin && ajuste_tareas('tareas_hora') !== $hora_act) {
+    if ($habil && $g >= $ini && $g <= $fin && ajuste_tareas('tareas_hora') !== $hora_act) {
         ajuste_tareas('tareas_hora', $hora_act);
         $enviados = 0;
         if (!$ya_hoy) foreach (miembros_tareas() as $uid => $m) {
@@ -173,10 +177,10 @@ function correr_avisos_tareas() {
         }
         $log[] = "Recordatorios de vencidas (cada hora): $enviados";
         ajuste_tareas('tareas_hora_res', date('g a') . ": $enviados correo" . ($enviados === 1 ? '' : 's') . ($ya_hoy ? ' (iba con el resumen)' : ''));
-    } elseif ($habil && (int)date('G') >= $hora && (int)date('G') < $fin) {
+    } elseif ($habil && $g >= $ini && $g <= $fin) {
         $log[] = 'Recordatorio de esta hora ya enviado (' . (ajuste_tareas('tareas_hora_res') ?: date('g a')) . ')';
     } else {
-        $log[] = 'Fuera del horario de recordatorios (lun-sáb ' . $hora . ' a ' . $fin . ' h)';
+        $log[] = 'Fuera del horario laboral (lun-sáb ' . date('g a', mktime($ini, 0)) . ' a ' . date('g a', mktime($fin, 0)) . ')';
     }
 
     ajuste_tareas('tareas_cron_log', date('d/m g:i a') . ' · ' . implode(' · ', $log));
