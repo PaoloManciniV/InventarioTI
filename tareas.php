@@ -97,6 +97,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verificar_csrf();
     $acc = $_POST['accion'] ?? '';
 
+    // revisar los avisos por correo ya mismo (para probar sin esperar al cron)
+    if ($acc === 'correr_avisos') {
+        require_once __DIR__ . '/inc/tareas_avisos.php';
+        $_POST['vista'] = 'linea';
+        volver('Avisos revisados: ' . implode(' · ', correr_avisos_tareas()));
+    }
+
     // entregas de equipo (checklist por departamento)
     if (str_starts_with($acc, 'ent_') && ent_instalado()) {
         $eid = (int)($_POST['ent'] ?? 0);
@@ -560,6 +567,11 @@ require __DIR__ . '/inc/header.php';
     <select name="dias" onchange="this.form.submit()"><?php foreach ([7 => 'Última semana', 14 => 'Últimas 2 semanas', 30 => 'Último mes', 60 => 'Últimos 2 meses'] as $k => $n): ?><option value="<?= $k ?>" <?= $lt_dias === $k ? 'selected' : '' ?>><?= $n ?></option><?php endforeach; ?></select>
     <select name="quien" onchange="this.form.submit()"><option value="0">Todo el equipo</option><?php foreach ($miembros as $mid => $mm): ?><option value="<?= (int)$mid ?>" <?= $lt_quien === (int)$mid ? 'selected' : '' ?>><?= e($mm['nombre']) ?></option><?php endforeach; ?></select>
     <button type="button" class="btn btn-primario" data-tarea-rapida style="margin-left:auto">+ Nueva tarea</button>
+  </form>
+  <?php try { require_once __DIR__ . '/inc/tareas_avisos.php'; $av_log = ajuste_tareas('tareas_cron_log'); } catch (Throwable $e) { $av_log = null; } ?>
+  <form method="post" class="tenue" style="display:flex;gap:10px;align-items:center;font-size:12px;margin:-4px 0 12px"><?= csrf_campo() ?><input type="hidden" name="accion" value="correr_avisos">
+    <span>📧 Avisos por correo: <?= $av_log ? 'última revisión ' . e($av_log) : 'todavía no se han revisado' ?></span>
+    <button class="btn btn-sm btn-borde">Revisar ahora</button>
   </form>
   <div class="tarjeta">
     <h2>Cómo van las tareas</h2>

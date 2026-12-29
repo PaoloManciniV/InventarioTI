@@ -1,6 +1,6 @@
 <?php
 // avisos de tareas por correo. Los corre el cron de Hestia (tareas_cron.php) y, por si el cron no esta
-// configurado o falla, tambien se disparan solos al usar el sistema (inc/footer.php, maximo cada 20 min).
+// configurado o falla, tambien se disparan solos al usar el sistema (inc/footer.php, maximo cada 10 min).
 //  1) vencidas: apenas se vence una tarea, correo urgente a los encargados y a quien la mando
 //  2) resumen de la mañana (lun-sab, desde TAREAS_HORA_RESUMEN, 7 am): lo pendiente de cada uno y como van las que mando
 //  3) alerta de la tarde (lun-sab, desde TAREAS_HORA_TARDE, 2 pm): a quien todavia tiene tareas de hoy o vencidas
@@ -172,7 +172,14 @@ function correr_avisos_tareas() {
             $GLOBALS['correo_urgente'] = false;
         }
         $log[] = "Recordatorios de vencidas (cada hora): $enviados";
+        ajuste_tareas('tareas_hora_res', date('g a') . ": $enviados correo" . ($enviados === 1 ? '' : 's') . ($ya_hoy ? ' (iba con el resumen)' : ''));
+    } elseif ($habil && (int)date('G') >= $hora && (int)date('G') < $fin) {
+        $log[] = 'Recordatorio de esta hora ya enviado (' . (ajuste_tareas('tareas_hora_res') ?: date('g a')) . ')';
+    } else {
+        $log[] = 'Fuera del horario de recordatorios (lun-sáb ' . $hora . ' a ' . $fin . ' h)';
     }
+
+    ajuste_tareas('tareas_cron_log', date('d/m g:i a') . ' · ' . implode(' · ', $log));
 
     // los lunes: solicitudes a administracion que llevan muchos dias sin recibirse
     if (date('N') === '1' && ajuste_tareas('solicitudes_lunes') !== $hoy && is_file(__DIR__ . '/solicitudes.php')) {
@@ -187,7 +194,7 @@ function correr_avisos_tareas() {
 function avisos_tareas_al_usar() {
     try {
         $u = ajuste_tareas('tareas_cron_ultimo');
-        if ($u && strtotime($u) > time() - 1200) return;
+        if ($u && strtotime($u) > time() - 600) return;
     } catch (Throwable $e) { return; }
     register_shutdown_function(function () {
         if (function_exists('fastcgi_finish_request')) { @session_write_close(); @fastcgi_finish_request(); }
@@ -196,7 +203,7 @@ function avisos_tareas_al_usar() {
         try {
             if ((int)db()->query("SELECT GET_LOCK('avisos_tareas', 0)")->fetchColumn() !== 1) return;
             $u = ajuste_tareas('tareas_cron_ultimo');
-            if (!$u || strtotime($u) <= time() - 1200) correr_avisos_tareas();
+            if (!$u || strtotime($u) <= time() - 600) correr_avisos_tareas();
             db()->query("SELECT RELEASE_LOCK('avisos_tareas')");
         } catch (Throwable $e) { error_log('avisos tareas: ' . $e->getMessage()); }
     });
